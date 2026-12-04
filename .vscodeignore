@@ -1,0 +1,13 @@
+# Ship only the extension and its documentation.
+**
+!package.json
+!README.md
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!dist/extension.js
+!dist/mcp.js
+!dist/uninstall.js
+!media/activity.svg
+!media/private-ai-icon.png
+!media/private-ai-sidebar.png
+!media/private-ai-vscode.png
