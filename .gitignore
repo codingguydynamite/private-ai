@@ -5,6 +5,4 @@ out/
 *.log
 .DS_Store
 .vscode-test/
-AGENTS.md
-.claude/
 .env
