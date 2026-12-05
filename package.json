@@ -1,255 +1,265 @@
 {
-  "name": "private-ai",
-  "displayName": "Private AI",
-  "description": "Syncs coding-agent skills, instructions, and settings through a private Git repository.",
-  "version": "0.6.9",
-  "publisher": "codingguydynamite",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/codingguydynamite/private-ai.git"
-  },
-  "icon": "media/private-ai-icon.png",
-  "engines": {
-    "vscode": "^1.90.0"
-  },
-  "extensionKind": [
-    "workspace"
-  ],
-  "capabilities": {
-    "virtualWorkspaces": {
-      "supported": false
-    },
-    "untrustedWorkspaces": {
-      "supported": false
-    }
-  },
-  "main": "./dist/extension.js",
-  "activationEvents": [
-    "onStartupFinished"
-  ],
-  "categories": [
-    "Other"
-  ],
-  "contributes": {
-    "mcpServerDefinitionProviders": [
-      {
-        "id": "privateAiConfig.copilot",
-        "label": "Private AI"
-      }
-    ],
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "privateAiConfig",
-          "title": "Private AI",
-          "icon": "media/activity.svg"
-        }
-      ]
-    },
-    "views": {
-      "privateAiConfig": [
-        {
-          "id": "privateAiConfig.status",
-          "name": "Private AI",
-          "icon": "media/activity.svg"
-        }
-      ]
-    },
-    "menus": {
-      "view/item/context": [
-        {
-          "command": "privateAiConfig.reviewConflict",
-          "when": "view == privateAiConfig.status && viewItem == syncConflict"
-        },
-        {
-          "command": "privateAiConfig.bringBackIntoSync",
-          "when": "view == privateAiConfig.status && viewItem == outsideSync"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "privateAiConfig.configureManagedFiles",
-          "when": "view == privateAiConfig.status",
-          "group": "navigation"
-        },
-        {
-          "command": "privateAiConfig.refresh",
-          "when": "view == privateAiConfig.status",
-          "group": "navigation"
-        }
-      ]
-    },
-    "commands": [
-      {
-        "command": "privateAiConfig.configureMcp",
-        "title": "Connect External Agent",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.reviewConflict",
-        "title": "Review Conflict",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.bringBackIntoSync",
-        "title": "Bring Back into Sync",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.connectRepository",
-        "title": "Connect Repository",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.disconnectRepository",
-        "title": "Disconnect Repository",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.createProfile",
-        "title": "Create Profile",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.linkProject",
-        "title": "Link Project",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.unlinkProject",
-        "title": "Unlink Project",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.sync",
-        "title": "Sync",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.pull",
-        "title": "Pull",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.showStatus",
-        "title": "Show Status",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.openRepository",
-        "title": "Open Repository",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.configureManagedFiles",
-        "title": "Configure Managed Files",
-        "icon": "$(gear)",
-        "category": "Private AI"
-      },
-      {
-        "command": "privateAiConfig.refresh",
-        "title": "Refresh",
-        "icon": "$(refresh)",
-        "category": "Private AI"
-      }
-    ],
-    "configuration": {
-      "title": "Private AI",
-      "properties": {
-        "privateAiConfig.repositoryUrl": {
-          "type": "string",
-          "default": "",
-          "scope": "machine"
-        },
-        "privateAiConfig.defaultBranch": {
-          "type": "string",
-          "default": "main",
-          "scope": "machine"
-        },
-        "privateAiConfig.managedPatterns": {
-          "type": "array",
-          "markdownDescription": "Paths to discover for sync, relative to the workspace root. Use a file path such as `AGENTS.md` or end a folder path with `/` to include its contents. Use `/` as the separator. Use #privateAiConfig.excludePatterns# to skip files already in the linked profile or previously synced.",
-          "default": [
-            "AGENTS.md",
-            "CLAUDE.md",
-            "GEMINI.md",
-            ".cursorrules",
-            ".windsurfrules",
-            ".clinerules",
-            ".github/copilot-instructions.md",
-            ".claude/",
-            ".codex/",
-            ".cursor/",
-            ".cline/"
-          ],
-          "scope": "machine",
-          "items": {
-            "type": "string"
-          }
-        },
-        "privateAiConfig.excludePatterns": {
-          "type": "array",
-          "markdownDescription": "Workspace-relative paths to skip during sync, including files already in the linked profile or previously synced. Use a file path or end a folder path with `/` to skip its contents.",
-          "default": [],
-          "scope": "machine",
-          "items": {
-            "type": "string"
-          }
-        },
-        "privateAiConfig.ignoreTarget": {
-          "type": "string",
-          "default": "exclude",
-          "scope": "machine",
-          "enum": [
-            "exclude",
-            "gitignore",
-            "none"
-          ]
-        },
-        "privateAiConfig.backupRetention": {
-          "type": "number",
-          "default": 10,
-          "scope": "machine",
-          "minimum": 0
-        },
-        "privateAiConfig.sync.afterGitChange": {
-          "type": "boolean",
-          "default": true,
-          "scope": "machine",
-          "description": "Enable Auto Sync when the current project branch changes commit or a push updates its upstream. Pull incoming changes and publish saved local changes to the private profile for already ignored paths. Use Sync to review changes that need attention."
-        },
-        "privateAiConfig.sync.maxRetries": {
-          "type": "number",
-          "default": 3,
-          "scope": "machine",
-          "minimum": 1
-        }
-      }
-    }
-  },
-  "scripts": {
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src test",
-    "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run test",
-    "build": "node esbuild.js",
-    "vscode:prepublish": "npm run build",
-    "vscode:uninstall": "node ./dist/uninstall.js",
-    "package": "vsce package --no-dependencies --githubBranch main"
-  },
-  "dependencies": {
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/vscode": "^1.90.0",
-    "@vscode/vsce": "^4.1.1",
-    "esbuild": "^0.28.2",
-    "eslint": "^10.15.0",
-    "prettier": "^3.10.1",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.73.0",
-    "vitest": "^5.1.1"
-  }
+	"name": "private-ai",
+	"displayName": "Private AI",
+	"description": "Syncs coding-agent skills, instructions, and settings through a private Git repository.",
+	"version": "0.6.12",
+	"publisher": "codingguydynamite",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/codingguydynamite/private-ai.git"
+	},
+	"icon": "media/private-ai-icon.png",
+	"engines": {
+		"vscode": "^1.90.0"
+	},
+	"extensionKind": [
+		"workspace"
+	],
+	"capabilities": {
+		"virtualWorkspaces": {
+			"supported": false
+		},
+		"untrustedWorkspaces": {
+			"supported": false
+		}
+	},
+	"main": "./dist/extension.js",
+	"activationEvents": [
+		"onStartupFinished"
+	],
+	"categories": [
+		"Other"
+	],
+	"contributes": {
+		"mcpServerDefinitionProviders": [
+			{
+				"id": "privateAiConfig.copilot",
+				"label": "Private AI"
+			}
+		],
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "privateAiConfig",
+					"title": "Private AI",
+					"icon": "media/activity.svg"
+				}
+			]
+		},
+		"views": {
+			"privateAiConfig": [
+				{
+					"id": "privateAiConfig.status",
+					"name": "Private AI",
+					"icon": "media/activity.svg"
+				}
+			]
+		},
+		"menus": {
+			"view/item/context": [
+				{
+					"command": "privateAiConfig.reviewConflict",
+					"when": "view == privateAiConfig.status && viewItem == syncConflict"
+				},
+				{
+					"command": "privateAiConfig.bringBackIntoSync",
+					"when": "view == privateAiConfig.status && viewItem == outsideSync"
+				}
+			],
+			"view/title": [
+				{
+					"command": "privateAiConfig.configureManagedFiles",
+					"when": "view == privateAiConfig.status",
+					"group": "navigation"
+				},
+				{
+					"command": "privateAiConfig.refresh",
+					"when": "view == privateAiConfig.status",
+					"group": "navigation"
+				}
+			]
+		},
+		"commands": [
+			{
+				"command": "privateAiConfig.configureMcp",
+				"title": "Connect External Agent",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.reviewConflict",
+				"title": "Review Conflict",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.bringBackIntoSync",
+				"title": "Bring Back into Sync",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.connectRepository",
+				"title": "Connect Repository",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.disconnectRepository",
+				"title": "Disconnect Repository",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.createProfile",
+				"title": "Create Profile",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.linkProject",
+				"title": "Link Project",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.unlinkProject",
+				"title": "Unlink Project",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.sync",
+				"title": "Sync",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.pull",
+				"title": "Pull",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.showStatus",
+				"title": "Show Status",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.openRepository",
+				"title": "Open Repository",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.configureManagedFiles",
+				"title": "Configure Managed Files",
+				"icon": "$(gear)",
+				"category": "Private AI"
+			},
+			{
+				"command": "privateAiConfig.refresh",
+				"title": "Refresh",
+				"icon": "$(refresh)",
+				"category": "Private AI"
+			}
+		],
+		"configuration": {
+			"title": "Private AI",
+			"properties": {
+				"privateAiConfig.repositoryUrl": {
+					"type": "string",
+					"default": "",
+					"scope": "machine"
+				},
+				"privateAiConfig.defaultBranch": {
+					"type": "string",
+					"default": "main",
+					"scope": "machine"
+				},
+				"privateAiConfig.managedPatterns": {
+					"type": "array",
+					"markdownDescription": "Paths to discover for sync, relative to the workspace root. Use a file path such as `AGENTS.md` or end a folder path with `/` to include its contents. Use `/` as the separator. Use #privateAiConfig.excludePatterns# to skip files already in the linked profile or previously synced.",
+					"default": [
+						"AGENTS.md",
+						"CLAUDE.md",
+						"GEMINI.md",
+						".cursorrules",
+						".windsurfrules",
+						".clinerules",
+						".github/copilot-instructions.md",
+						".claude/",
+						".codex/",
+						".cursor/",
+						".cline/"
+					],
+					"scope": "machine",
+					"items": {
+						"type": "string"
+					}
+				},
+				"privateAiConfig.excludePatterns": {
+					"type": "array",
+					"markdownDescription": "Workspace-relative paths to skip during sync, including files already in the linked profile or previously synced. Use a file path or end a folder path with `/` to skip its contents.",
+					"default": [],
+					"scope": "machine",
+					"items": {
+						"type": "string"
+					}
+				},
+				"privateAiConfig.ignoreTarget": {
+					"type": "string",
+					"default": "exclude",
+					"scope": "machine",
+					"enum": [
+						"exclude",
+						"gitignore",
+						"none"
+					]
+				},
+				"privateAiConfig.backupRetention": {
+					"type": "number",
+					"default": 10,
+					"scope": "machine",
+					"minimum": 0
+				},
+				"privateAiConfig.sync.afterGitChange": {
+					"type": "boolean",
+					"default": true,
+					"scope": "machine",
+					"description": "Enable Auto Sync when the current project branch changes commit or a push updates its upstream. Pull incoming changes and publish saved local changes to the private profile for already ignored paths. Use Sync to review changes that need attention."
+				},
+				"privateAiConfig.sync.maxRetries": {
+					"type": "number",
+					"default": 3,
+					"scope": "machine",
+					"minimum": 1
+				}
+			}
+		}
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"lint": "npm run lint:eslint && npm run biome:check",
+		"lint:eslint": "eslint src test",
+		"test": "vitest run",
+		"check": "npm run typecheck && npm run lint && npm run test",
+		"build": "node esbuild.js",
+		"vscode:prepublish": "npm run build",
+		"vscode:uninstall": "node ./dist/uninstall.js",
+		"package": "vsce package --no-dependencies --githubBranch main",
+		"biome:check": "biome ci .",
+		"format": "biome format --write .",
+		"trivy": "trivy fs --scanners vuln --include-dev-deps --exit-code 1 ."
+	},
+	"dependencies": {
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.5.14",
+		"@types/node": "^26.6.6",
+		"@types/vscode": "^1.90.0",
+		"@vscode/vsce": "^4.1.1",
+		"esbuild": "^0.28.2",
+		"eslint": "^10.15.0",
+		"prettier": "^3.10.1",
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.73.0",
+		"vitest": "^5.1.1"
+	},
+	"overrides": {
+		"@vscode/vsce": {
+			"minimatch": "11.0.10"
+		}
+	}
 }

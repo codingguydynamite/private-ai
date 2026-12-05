@@ -1,83 +1,138 @@
 import * as v from "vscode";
-import { services } from "./ui/services";
-import { command, handledCommands, showBlocked } from "./ui/commands";
+import { validateDestPath } from "./core/paths";
 import { Blocked } from "./core/profile-ops";
 import { redact } from "./git/git";
-import { installDocuments } from "./ui/virtual-docs";
-import { installTree } from "./ui/tree";
+import { command, handledCommands, showBlocked } from "./ui/commands";
 import { installConflictEditor } from "./ui/conflict-editor";
-import { installGitSync } from "./ui/git-sync";
-import { bringBackIntoSync } from "./ui/outside-sync";
-import { syncCommand } from "./ui/sync-command";
-import { validateDestPath } from "./core/paths";
-import { maintainMcpAccess } from "./ui/mcp-runtime";
-import { installCopilotMcp } from "./ui/copilot-mcp";
-import { trackUninstallStorage } from "./uninstall/cleanup";
 import { migrateRememberedConnection } from "./ui/connect-repository";
+import { installCopilotMcp } from "./ui/copilot-mcp";
+import { installGitSync } from "./ui/git-sync";
+import { maintainMcpAccess } from "./ui/mcp-runtime";
+import { bringBackIntoSync } from "./ui/outside-sync";
+import { services } from "./ui/services";
+import { syncCommand } from "./ui/sync-command";
+import { installTree } from "./ui/tree";
+import { installDocuments } from "./ui/virtual-docs";
+import { trackUninstallStorage } from "./uninstall/cleanup";
 
 const treeChangingCommands = new Set([
-  "connectRepository", "disconnectRepository", "createProfile", "linkProject", "unlinkProject", "sync", "pull",
-  "reviewConflict", "bringBackIntoSync",
+	"connectRepository",
+	"disconnectRepository",
+	"createProfile",
+	"linkProject",
+	"unlinkProject",
+	"sync",
+	"pull",
+	"reviewConflict",
+	"bringBackIntoSync",
 ]);
 
 function fileArguments(args: unknown[]): [string?, string?] {
-  const element = args[0];
-  const values: unknown[] = element && typeof element === "object" &&
-    "arguments" in element && Array.isArray(element.arguments) ? element.arguments : args;
-  return [typeof values[0] === "string" ? values[0] : undefined, typeof values[1] === "string" ? values[1] : undefined];
+	const element = args[0];
+	const values: unknown[] =
+		element &&
+		typeof element === "object" &&
+		"arguments" in element &&
+		Array.isArray(element.arguments)
+			? element.arguments
+			: args;
+	return [
+		typeof values[0] === "string" ? values[0] : undefined,
+		typeof values[1] === "string" ? values[1] : undefined,
+	];
 }
 
 export function activate(ctx: v.ExtensionContext) {
-  const log = v.window.createOutputChannel("Private AI");
-  ctx.subscriptions.push(log);
-  const uninstallReady = ctx.globalStorageUri && ctx.extensionMode === v.ExtensionMode.Production
-    ? trackUninstallStorage(ctx.extensionPath, ctx.globalStorageUri.fsPath)
-      .then(() => migrateRememberedConnection(ctx))
-      .catch(() => { log.appendLine("Could not prepare Private AI uninstall cleanup."); })
-    : undefined;
-  let running = false;
-  async function runExclusive<T>(work: () => Promise<T>): Promise<T | undefined> {
-    if (running) return;
-    running = true;
-    try {
-      if (uninstallReady) await uninstallReady;
-      return await work();
-    } finally { running = false; }
-  }
+	const log = v.window.createOutputChannel("Private AI");
+	ctx.subscriptions.push(log);
+	const uninstallReady =
+		ctx.globalStorageUri && ctx.extensionMode === v.ExtensionMode.Production
+			? trackUninstallStorage(ctx.extensionPath, ctx.globalStorageUri.fsPath)
+					.then(() => migrateRememberedConnection(ctx))
+					.catch(() => {
+						log.appendLine("Could not prepare Private AI uninstall cleanup.");
+					})
+			: undefined;
+	let running = false;
+	async function runExclusive<T>(
+		work: () => Promise<T>,
+	): Promise<T | undefined> {
+		if (running) return;
+		running = true;
+		try {
+			if (uninstallReady) await uninstallReady;
+			return await work();
+		} finally {
+			running = false;
+		}
+	}
 
-  const refreshCopilot = installCopilotMcp(ctx);
-  maintainMcpAccess(ctx, refreshCopilot);
-  installDocuments(ctx);
-  installConflictEditor(ctx);
-  const refreshTree = installTree(ctx);
-  installGitSync(ctx, refreshTree, runExclusive);
-  for (const name of [...handledCommands, "refresh", "reviewConflict", "bringBackIntoSync"] as const) {
-    ctx.subscriptions.push(v.commands.registerCommand("privateAiConfig." + name, (...args: unknown[]) => runExclusive(async () => {
-      const s = services(ctx);
-      log.appendLine(redact(name));
-      try {
-        const [uri, dest] = fileArguments(args);
-        if (name === "refresh") return await refreshTree();
-        if (name === "bringBackIntoSync") return await bringBackIntoSync(s, uri, dest);
-        if (name === "reviewConflict") {
-          return await syncCommand("sync", s, uri, dest === undefined ? undefined : validateDestPath(dest));
-        }
-        if (name === "sync" && uri !== undefined) return await syncCommand(name, s, uri);
-        return await command(name, s);
-      } catch (error) {
-        try {
-          if (!(error instanceof Blocked)) throw error;
-          if (error.reason==="locked" && (name==="connectRepository" || name==="linkProject")) {
-            void v.window.showInformationMessage("Another Private AI operation is using the repository. Retry when it finishes.");
-          } else await showBlocked(s, error.reason);
-        } catch (failure) {
-          if (failure instanceof Blocked && failure.reason === "locked") return;
-          void v.window.showErrorMessage("Private AI could not complete " + name + ". Check the repository connection and file permissions.");
-        }
-      } finally {
-        if (name === "configureMcp" || name === "linkProject" || name === "unlinkProject") refreshCopilot?.();
-        if (treeChangingCommands.has(name)) void refreshTree();
-      }
-    })));
-  }
+	const refreshCopilot = installCopilotMcp(ctx);
+	maintainMcpAccess(ctx, refreshCopilot);
+	installDocuments(ctx);
+	installConflictEditor(ctx);
+	const refreshTree = installTree(ctx);
+	installGitSync(ctx, refreshTree, runExclusive);
+	for (const name of [
+		...handledCommands,
+		"refresh",
+		"reviewConflict",
+		"bringBackIntoSync",
+	] as const) {
+		ctx.subscriptions.push(
+			v.commands.registerCommand(
+				`privateAiConfig.${name}`,
+				(...args: unknown[]) =>
+					runExclusive(async () => {
+						const s = services(ctx);
+						log.appendLine(redact(name));
+						try {
+							const [uri, dest] = fileArguments(args);
+							if (name === "refresh") return await refreshTree();
+							if (name === "bringBackIntoSync")
+								return await bringBackIntoSync(s, uri, dest);
+							if (name === "reviewConflict") {
+								return await syncCommand(
+									"sync",
+									s,
+									uri,
+									dest === undefined ? undefined : validateDestPath(dest),
+								);
+							}
+							if (name === "sync" && uri !== undefined)
+								return await syncCommand(name, s, uri);
+							return await command(name, s);
+						} catch (error) {
+							try {
+								if (!(error instanceof Blocked)) throw error;
+								if (
+									error.reason === "locked" &&
+									(name === "connectRepository" || name === "linkProject")
+								) {
+									void v.window.showInformationMessage(
+										"Another Private AI operation is using the repository. Retry when it finishes.",
+									);
+								} else await showBlocked(s, error.reason);
+							} catch (failure) {
+								if (failure instanceof Blocked && failure.reason === "locked")
+									return;
+								void v.window.showErrorMessage(
+									"Private AI could not complete " +
+										name +
+										". Check the repository connection and file permissions.",
+								);
+							}
+						} finally {
+							if (
+								name === "configureMcp" ||
+								name === "linkProject" ||
+								name === "unlinkProject"
+							)
+								refreshCopilot?.();
+							if (treeChangingCommands.has(name)) void refreshTree();
+						}
+					}),
+			),
+		);
+	}
 }

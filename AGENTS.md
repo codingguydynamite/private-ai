@@ -7,7 +7,8 @@ Use the implementation and tests to verify extension behaviour. `README.md` desc
 
 1. Read the relevant code, tests, and documentation before making changes.
 2. Write any required tests before implementing the change.
-3. Run `npm run check`. Fix every error and repeat until it passes.
+3. Use Biome for linting and formatting. Run `npm run format` after editing source or tests. Follow the file exclusions in `biome.json` and `.gitignore`. Biome skips `package-lock.json`.
+4. Run `npm run check` before finishing. Fix every error and repeat until it passes.
 
 If a rule below blocks the work, raise the question with the user.
 Do not guess about operations that can lose data.
@@ -16,7 +17,11 @@ Do not guess about operations that can lose data.
 
 | Command | Meaning |
 |---|---|
-| `npm run check` | typecheck + lint + all vitest tests. A task is done only when this passes. |
+| `npm run format` | Apply Biome formatting to project files. |
+| `npm run biome:check` | Check lint rules, formatting and import order with Biome in read-only CI mode. |
+| `npm run lint` | Run ESLint on `src` and `test`, then run `npm run biome:check`. |
+| `npm run check` | Run the TypeScript typecheck, `npm run lint` and all Vitest tests, in that order. |
+| `npm run trivy` | Scan dependencies, including dev dependencies. CI runs this separately on Linux and fails on any detected vulnerability. |
 | `npm run build` | esbuild bundle to `dist/extension.js` |
 | `npm run test` | vitest only |
 | `npm run package` | build the `.vsix` |

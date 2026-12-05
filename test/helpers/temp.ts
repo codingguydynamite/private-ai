@@ -12,10 +12,10 @@ const pending: string[] = [];
 // Registered once per test-file process; removes every directory created by
 // tempDir() in that file when each test finishes.
 afterEach(async () => {
-  const dirs = pending.splice(0, pending.length);
-  for (const dir of dirs) {
-    await removeRobust(dir);
-  }
+	const dirs = pending.splice(0, pending.length);
+	for (const dir of dirs) {
+		await removeRobust(dir);
+	}
 });
 
 /**
@@ -23,9 +23,9 @@ afterEach(async () => {
  * current test finishes. Each call gets its own unique directory.
  */
 export async function tempDir(prefix = "pai-test-"): Promise<string> {
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), prefix));
-  pending.push(dir);
-  return dir;
+	const dir = await fsp.mkdtemp(path.join(os.tmpdir(), prefix));
+	pending.push(dir);
+	return dir;
 }
 
 /**
@@ -36,15 +36,15 @@ export async function tempDir(prefix = "pai-test-"): Promise<string> {
  * directory is unique (mkdtemp), so a leftover never affects other tests.
  */
 async function removeRobust(dir: string): Promise<void> {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    try {
-      await fsp.rm(dir, { recursive: true, force: true });
-      return;
-    } catch {
-      // Retry after a short pause (e.g. a git.exe handle not released yet).
-      await new Promise((resolve) => {
-        setTimeout(resolve, 150);
-      });
-    }
-  }
+	for (let attempt = 0; attempt < 6; attempt += 1) {
+		try {
+			await fsp.rm(dir, { recursive: true, force: true });
+			return;
+		} catch {
+			// Retry after a short pause (e.g. a git.exe handle not released yet).
+			await new Promise((resolve) => {
+				setTimeout(resolve, 150);
+			});
+		}
+	}
 }

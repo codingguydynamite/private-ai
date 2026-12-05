@@ -15,11 +15,11 @@ const LF = 0x0a;
  * Otherwise it is treated as text.
  */
 export function isBinary(bytes: Uint8Array): boolean {
-  const n = Math.min(bytes.length, BINARY_PROBE_LEN);
-  for (let i = 0; i < n; i++) {
-    if (bytes[i] === NUL) return true;
-  }
-  return false;
+	const n = Math.min(bytes.length, BINARY_PROBE_LEN);
+	for (let i = 0; i < n; i++) {
+		if (bytes[i] === NUL) return true;
+	}
+	return false;
 }
 
 /**
@@ -27,18 +27,18 @@ export function isBinary(bytes: Uint8Array): boolean {
  * ending hashes identically. Bytes are otherwise copied verbatim.
  */
 export function normalizeEol(bytes: Uint8Array): Uint8Array {
-  const out = new Uint8Array(bytes.length);
-  let o = 0;
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i];
-    if (b === CR) {
-      if (i + 1 < bytes.length && bytes[i + 1] === LF) i++; // swallow the LF of a CRLF pair
-      out[o++] = LF;
-    } else {
-      out[o++] = b;
-    }
-  }
-  return out.slice(0, o);
+	const out = new Uint8Array(bytes.length);
+	let o = 0;
+	for (let i = 0; i < bytes.length; i++) {
+		const b = bytes[i];
+		if (b === CR) {
+			if (i + 1 < bytes.length && bytes[i + 1] === LF) i++; // swallow the LF of a CRLF pair
+			out[o++] = LF;
+		} else {
+			out[o++] = b;
+		}
+	}
+	return out.slice(0, o);
 }
 
 /**
@@ -46,6 +46,6 @@ export function normalizeEol(bytes: Uint8Array): Uint8Array {
  * binary files are hashed as raw bytes.
  */
 export function contentHash(bytes: Uint8Array): Sha256 {
-  const data = isBinary(bytes) ? bytes : normalizeEol(bytes);
-  return crypto.createHash("sha256").update(data).digest("hex");
+	const data = isBinary(bytes) ? bytes : normalizeEol(bytes);
+	return crypto.createHash("sha256").update(data).digest("hex");
 }

@@ -23,6 +23,18 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - name: Check formatting and imports with Biome
+        run: npm run biome:check
+      - name: Install Trivy
+        if: matrix.os == 'ubuntu-latest'
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.77.0
+      - name: Scan dependencies for vulnerabilities
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run trivy
+      - run: npm run typecheck
+      - run: npm run lint:eslint
+      - run: npm test
       - if: matrix.os == 'ubuntu-latest'
         run: npm run package
