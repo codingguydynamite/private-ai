@@ -2,7 +2,7 @@
 	"name": "private-ai",
 	"displayName": "Private AI",
 	"description": "Syncs coding-agent skills, instructions, and settings through a private Git repository.",
-	"version": "0.6.12",
+	"version": "0.6.20",
 	"publisher": "codingguydynamite",
 	"license": "MIT",
 	"repository": {
@@ -157,16 +157,6 @@
 		"configuration": {
 			"title": "Private AI",
 			"properties": {
-				"privateAiConfig.repositoryUrl": {
-					"type": "string",
-					"default": "",
-					"scope": "machine"
-				},
-				"privateAiConfig.defaultBranch": {
-					"type": "string",
-					"default": "main",
-					"scope": "machine"
-				},
 				"privateAiConfig.managedPatterns": {
 					"type": "array",
 					"markdownDescription": "Paths to discover for sync, relative to the workspace root. Use a file path such as `AGENTS.md` or end a folder path with `/` to include its contents. Use `/` as the separator. Use #privateAiConfig.excludePatterns# to skip files already in the linked profile or previously synced.",

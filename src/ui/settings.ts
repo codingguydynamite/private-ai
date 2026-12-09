@@ -8,8 +8,8 @@ export function readSettings(config: Configuration) {
 		true,
 	);
 	return {
-		remote: get("repositoryUrl", ""),
-		branch: get("defaultBranch", "main"),
+		remote: "",
+		branch: "main",
 		patterns: get("managedPatterns", [
 			"AGENTS.md",
 			"CLAUDE.md",

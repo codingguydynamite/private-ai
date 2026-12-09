@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import * as v from "vscode";
+import { removeIfExists } from "../core/fsx";
 import { applyIgnore } from "../core/ignore";
 import {
 	Blocked,
@@ -11,18 +12,15 @@ import {
 	withLock,
 } from "../core/profile-ops";
 import { listProfiles } from "../core/profiles";
+import { saveConnection } from "../core/project-storage";
 import type { BlockReason } from "../core/types";
-import {
-	connectRepository,
-	rememberDisconnectedSource,
-	rememberedConnection,
-} from "./connect-repository";
+import { accessPath } from "../mcp/access";
+import { connectRepository } from "./connect-repository";
 import { configureMcp } from "./mcp-setup";
-import { folder, type Services } from "./services";
+import type { Services } from "./services";
 import { syncCommand } from "./sync-command";
 
 const ui = v.window;
-const config = () => v.workspace.getConfiguration("privateAiConfig");
 
 export const handledCommands = [
 	"configureMcp",
@@ -113,7 +111,7 @@ export async function command(
 		case "sync":
 		case "pull":
 		case "showStatus":
-			return syncCommand(name, s);
+			return syncCommand(name, s, s.uri?.toString());
 		case "configureManagedFiles":
 			return v.commands.executeCommand(
 				"workbench.action.openSettings",
@@ -126,7 +124,7 @@ export async function command(
 		case "disconnectRepository": {
 			if (
 				(await ui.showWarningMessage(
-					"Remove the private clone from this machine? Project links and baselines are kept.",
+					"Disconnect this folder and remove its private clone? Private AI keeps its project link and sync history.",
 					{ modal: true },
 					"Disconnect",
 				)) !== "Disconnect"
@@ -135,13 +133,10 @@ export async function command(
 			return withLock(storage, async () => {
 				const reason = await repo.preflight(settings.remote);
 				if (reason) throw new Blocked(reason);
-				await rememberDisconnectedSource(s);
+				const id = state.projectIdFor(s.uri.toString());
+				await removeIfExists(await accessPath(storage, id));
+				await saveConnection(storage, settings.remote, settings.branch, null);
 				await fs.rm(repo.repoDir, { recursive: true });
-				await config().update(
-					"repositoryUrl",
-					"",
-					v.ConfigurationTarget.Global,
-				);
 			});
 		}
 		case "createProfile": {
@@ -168,9 +163,7 @@ export async function command(
 		}
 		case "linkProject":
 		case "unlinkProject": {
-			const f = await folder();
-			if (!f) return;
-			const uri = f.uri.toString();
+			const uri = s.uri.toString();
 			if (name === "linkProject") {
 				const profiles = await ui.withProgress(
 					{
@@ -223,13 +216,12 @@ export async function command(
 				);
 				if (!answer) return;
 				await unlinkProject(storage, state, p, {
-					source: async () =>
-						settings.remote ? settings : rememberedConnection(s),
+					source: async () => settings,
 					cleanup:
 						answer === allowTracking
 							? async () => {
 									await applyIgnore(
-										f.uri.fsPath,
+										s.uri.fsPath,
 										settings.ignoreTarget,
 										[],
 										join(storage, "backups", p.id, randomUUID()),

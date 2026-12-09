@@ -1,13 +1,21 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { basename, dirname, isAbsolute } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { dispatch } from "./protocol";
 import { pendingRequest, requestPath, runTool } from "./run-tool";
 
 async function main() {
-	const [storage, id, mode, requestId, approvalClient] = process.argv.slice(2);
-	if (!storage || !isAbsolute(storage) || !/^[a-f0-9]{12}$/.test(id ?? ""))
+	const [storage, id, connectionId, mode, requestId, approvalClient] =
+		process.argv.slice(2);
+	if (
+		!storage ||
+		!connectionId ||
+		!isAbsolute(storage) ||
+		basename(storage) !== id ||
+		basename(dirname(storage)) !== "projects" ||
+		!/^[a-f0-9]{12}$/.test(id ?? "")
+	)
 		throw new Error();
 	if (mode === "approve") {
 		if (approvalClient !== undefined && approvalClient !== "copilot")
@@ -28,6 +36,7 @@ async function main() {
 		});
 		try {
 			const result = await runTool(storage, id, "applySync", request.input, {
+				connectionId,
 				copilot: approvalClient === "copilot",
 				async approve(lines) {
 					console.log(
@@ -66,7 +75,7 @@ async function main() {
 			continue;
 		}
 		const reply = await dispatch(value, (name, args) =>
-			runTool(storage, id, name, args, { copilot }),
+			runTool(storage, id, name, args, { copilot, connectionId }),
 		);
 		if (reply) process.stdout.write(`${JSON.stringify(reply)}\n`);
 	}

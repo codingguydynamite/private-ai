@@ -1,3 +1,4 @@
+import { win32 } from "node:path";
 import { validateDestPath } from "../core/paths";
 import type { SnapshotSkipReason } from "../core/sync-snapshot";
 import type { Action, Project, SyncPlan } from "../core/types";
@@ -60,7 +61,6 @@ const fileStates: Record<Action, string> = {
 	MERGED: "Pending merge",
 	CONFLICT: "Conflict",
 };
-
 function repositoryHost(remote: string): string | undefined {
 	const scpHost = /^git@([a-z0-9.-]+):/i.exec(remote)?.[1];
 	if (scpHost) return scpHost;
@@ -79,10 +79,10 @@ function repositoryHost(remote: string): string | undefined {
 		return undefined;
 	}
 }
-
 function repositoryLabel(remote: string): string | undefined {
 	const host = repositoryHost(remote);
-	if (!host || host === "Local repository") return host;
+	if (!host) return;
+	if (host === "Local repository") return win32.basename(remote) || host;
 	const scp = /^git@[a-z0-9.-]+:\/*([^?#]*)/i.exec(remote);
 	if (scp) return scp[1] ? `${host}/${scp[1]}` : host;
 	const url = new URL(remote);

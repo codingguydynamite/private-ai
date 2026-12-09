@@ -1,6 +1,7 @@
 import { access as canAccess } from "node:fs/promises";
 import * as v from "vscode";
 import { version } from "../../package.json";
+import { projectStorage } from "../core/project-storage";
 import { StateStore } from "../core/state";
 import { loadAccess } from "../mcp/access";
 import { mcpRuntimePath } from "./mcp-runtime";
@@ -46,9 +47,9 @@ export function installCopilotMcp(
 ): (() => void) | undefined {
 	const host = mcpHost();
 	if (!ctx.globalStorageUri || !host) return;
-	const storage = ctx.globalStorageUri.fsPath;
+	const globalStorage = ctx.globalStorageUri.fsPath;
 	const server = mcpRuntimePath(ctx);
-	const state = new StateStore(storage);
+	const state = new StateStore(globalStorage);
 	const changed = new v.EventEmitter<void>();
 	const registration = host.lm.registerMcpServerDefinitionProvider(
 		"privateAiConfig.copilot",
@@ -67,6 +68,10 @@ export function installCopilotMcp(
 				const definitions = await Promise.all(
 					folders.map(async (folder) => {
 						const id = state.projectIdFor(folder.uri.toString());
+						const storage = await projectStorage(
+							globalStorage,
+							folder.uri.toString(),
+						);
 						const grant = await loadAccess(storage, id, true).catch(
 							() => undefined,
 						);
@@ -79,7 +84,7 @@ export function installCopilotMcp(
 							new host.McpStdioServerDefinition(
 								label,
 								"node",
-								[server, storage, id, "copilot"],
+								[server, storage, id, grant.access.connectionId, "copilot"],
 								{},
 								version,
 							),

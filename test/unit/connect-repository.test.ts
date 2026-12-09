@@ -36,7 +36,13 @@ vi.mock("vscode", () => ({
 			task: (progress: { report(): void }) => Promise<unknown>,
 		) => task({ report() {} }),
 	},
-	workspace: { getConfiguration: () => ({ update: ui.update }) },
+	workspace: {
+		textDocuments: [],
+		getConfiguration: () => ({
+			update: ui.update,
+			get: (_name: string, fallback: unknown) => fallback,
+		}),
+	},
 }));
 
 afterEach(() => {
@@ -104,8 +110,7 @@ it("connects an empty repository with a partial Git identity and publishes the p
 	expect(await git(["ls-tree", "--name-only", branch], bare)).toBe(
 		".gitattributes\nprivate-ai.json",
 	);
-	expect(ui.update).toHaveBeenCalledWith("defaultBranch", branch, 1);
-	expect(ui.update).toHaveBeenCalledWith("repositoryUrl", remote, 1);
+	expect(ui.update).not.toHaveBeenCalled();
 
 	await createProfileAndPush(
 		storage,

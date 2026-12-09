@@ -67,22 +67,19 @@ export function installGitSync(
 	): Promise<void> {
 		const { branch, commit } = head;
 		if (!branch || !commit) return;
-		const s = services(context);
-		if (!s.settings.afterGitChange) return;
+
 		const key = repo.rootUri.toString();
-		const folders = new Map(
-			(vscode.workspace.workspaceFolders ?? [])
-				.filter(
-					(folder) =>
-						activeApi.getRepository(folder.uri)?.rootUri.toString() === key,
-				)
-				.map((folder) => [folder.uri.toString(), folder]),
+		const folders = (vscode.workspace.workspaceFolders ?? []).filter(
+			(folder) =>
+				activeApi.getRepository(folder.uri)?.rootUri.toString() === key,
 		);
-		if (!folders.size) return;
-		const projects = await s.state.listProjects({ readOnly: true });
-		for (const project of projects) {
-			const folder = folders.get(project.workspaceUri);
-			if (!folder) continue;
+		for (const folder of folders) {
+			const s = await services(context, folder.uri);
+			if (!s.settings.afterGitChange) continue;
+			const project = (await s.state.listProjects({ readOnly: true })).find(
+				(p) => p.workspaceUri === folder.uri.toString(),
+			);
+			if (!project) continue;
 			const sameCheckout = () => {
 				const current = readHead(repo);
 				return (
@@ -125,11 +122,12 @@ export function installGitSync(
 						for (const dest of changedPaths) {
 							if (!(await clientFileIgnored(root, dest))) return false;
 						}
-						const current = services(context).settings;
+						const current = (await services(context, folder.uri)).settings;
 						if (
 							!current.afterGitChange ||
 							current.remote !== s.settings.remote ||
 							current.branch !== s.settings.branch ||
+							current.connectionId !== s.settings.connectionId ||
 							JSON.stringify(current.patterns) !==
 								JSON.stringify(s.settings.patterns) ||
 							JSON.stringify(current.excludes) !==
@@ -260,7 +258,7 @@ export function installGitSync(
 	async function configure(): Promise<void> {
 		const revision = ++generation;
 		clear();
-		if (!services(context).settings.afterGitChange) return;
+
 		const extension =
 			vscode.extensions.getExtension<GitExtension>("vscode.git");
 		if (!extension) return;

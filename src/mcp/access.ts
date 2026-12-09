@@ -2,9 +2,11 @@ import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { readIfExists } from "../core/fsx";
 import { resolveInside } from "../core/paths";
+import { readConnection } from "../core/project-storage";
 import { StateStore } from "../core/state";
 
 export const accessSchema = z.object({
+	connectionId: z.string().uuid(),
 	root: z.string().refine(isAbsolute),
 	projectId: z.string().regex(/^[a-f0-9]{12}$/),
 	linkedAt: z.string(),
@@ -33,6 +35,13 @@ export async function loadAccess(storage: string, id: string, copilot = false) {
 	const bytes = await readIfExists(await accessPath(storage, id));
 	if (!bytes) throw new Error("Configure MCP access first");
 	const access = accessSchema.parse(JSON.parse(Buffer.from(bytes).toString()));
+	const connection = await readConnection(storage);
+	if (
+		connection?.connectionId !== access.connectionId ||
+		connection.remote !== access.settings.remote ||
+		connection.branch !== access.settings.branch
+	)
+		throw new Error("Connection changed");
 	if (copilot && !access.copilot)
 		throw new Error("Connect GitHub Copilot for this project first");
 	const current = await readIfExists(await settingsPath(storage, id));

@@ -129,6 +129,7 @@ it("ignores repeated Sync and other commands before opening progress, then accep
 	});
 	const running = run("sync");
 	await Promise.all([run("sync"), run("pull"), run("refresh")]);
+	await vi.waitFor(() => expect(mocks.sync).toHaveBeenCalledOnce());
 	expect(mocks.sync).toHaveBeenCalledOnce();
 	expect(mocks.progress).toHaveBeenCalledOnce();
 	expect(mocks.refresh).not.toHaveBeenCalled();
@@ -159,7 +160,7 @@ it("does not leave a progress spinner while waiting for the recovery Recheck act
 	mocks.recovery.mockReturnValueOnce(recheck.promise);
 	const waiting = run("bringBackIntoSync");
 	await run("sync");
-	expect(mocks.recovery).toHaveBeenCalledOnce();
+	await vi.waitFor(() => expect(mocks.recovery).toHaveBeenCalledOnce());
 	expect(mocks.sync).not.toHaveBeenCalled();
 	expect(mocks.progress).not.toHaveBeenCalled();
 	recheck.resolve();

@@ -78,6 +78,7 @@ it.each([
 		);
 
 		await command("unlinkProject", {
+			uri: { fsPath: workspace, toString: () => uri.href },
 			state,
 			storage,
 			settings: { ignoreTarget },

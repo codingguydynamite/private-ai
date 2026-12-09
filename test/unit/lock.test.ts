@@ -36,6 +36,17 @@ describe("acquireLock", () => {
 		await lock.release();
 	});
 
+	it("grants exactly one of several simultaneous claims on the same folder", async () => {
+		const claims = await Promise.all(
+			Array.from({ length: 8 }, () => acquireLock(root)),
+		);
+		try {
+			expect(claims.filter(Boolean)).toHaveLength(1);
+		} finally {
+			await Promise.all(claims.map((lock) => lock?.release()));
+		}
+	});
+
 	it("a second acquire returns undefined while the first lock is held", async () => {
 		const a = await acquireLock(root);
 		assert.isDefined(a);
