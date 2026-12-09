@@ -14,6 +14,7 @@ import { tempDir } from "../helpers/temp";
 
 const mocks = vi.hoisted(() => ({
 	folder: vi.fn(),
+	servicesFn: vi.fn(),
 	pick: vi.fn(),
 	confirm: vi.fn(),
 	copy: vi.fn(),
@@ -51,7 +52,10 @@ vi.mock("vscode", () => ({
 		) {}
 	},
 }));
-vi.mock("../../src/ui/services", () => ({ folder: mocks.folder }));
+vi.mock("../../src/ui/services", () => ({
+	folder: mocks.folder,
+	services: mocks.servicesFn,
+}));
 
 beforeEach(() => {
 	vi.resetAllMocks();
@@ -98,6 +102,7 @@ async function fixture() {
 		subscriptions: [],
 	} as unknown as ExtensionContext;
 	const services = { ctx, storage, state, settings } as unknown as Services;
+	mocks.servicesFn.mockReturnValue(services);
 	const changed = installCopilotMcp(ctx);
 	const provider: { provideMcpServerDefinitions(): Promise<unknown[]> } =
 		mocks.register.mock.calls[0][1];

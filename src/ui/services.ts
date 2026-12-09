@@ -21,15 +21,17 @@ export function readConnection(
 	return ctx.workspaceState.get<Connection>(connectionKey);
 }
 
-export function writeConnection(
+export async function writeConnection(
 	ctx: vscode.ExtensionContext,
 	connection: Connection,
-): void {
-	void ctx.workspaceState.update(connectionKey, connection);
+): Promise<void> {
+	await ctx.workspaceState.update(connectionKey, connection);
 }
 
-export function clearConnection(ctx: vscode.ExtensionContext): void {
-	void ctx.workspaceState.update(connectionKey, undefined);
+export async function clearConnection(
+	ctx: vscode.ExtensionContext,
+): Promise<void> {
+	await ctx.workspaceState.update(connectionKey, undefined);
 }
 
 export function workspaceUri(): string | undefined {
@@ -43,12 +45,16 @@ export function services(ctx: vscode.ExtensionContext) {
 	const base = ctx.globalStorageUri.fsPath;
 	const storage = workspace ? workspaceRoot(base, workspace) : base;
 	const state = new StateStore(storage);
-	const settings = readSettings(
+	const configured = readSettings(
 		vscode.workspace.getConfiguration("privateAiConfig"),
 	);
+	// The per-workspace connection is the source of truth; configured
+	// settings only fill in until this workspace connects.
 	const connection = readConnection(ctx);
-	const branch = connection?.branch ?? settings.branch;
-	const repo = new PrivateRepo(repoDir(storage), branch);
+	const settings = connection
+		? { ...configured, remote: connection.remote, branch: connection.branch }
+		: configured;
+	const repo = new PrivateRepo(repoDir(storage), settings.branch);
 	const engine = (root: string, ui: SyncUi) =>
 		new SyncEngine(
 			state,

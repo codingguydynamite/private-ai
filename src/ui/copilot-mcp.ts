@@ -1,9 +1,9 @@
 import { access as canAccess } from "node:fs/promises";
 import * as v from "vscode";
 import { version } from "../../package.json";
-import { StateStore } from "../core/state";
 import { loadAccess } from "../mcp/access";
 import { mcpRuntimePath } from "./mcp-runtime";
+import { services } from "./services";
 
 interface McpHost {
 	lm: {
@@ -46,9 +46,7 @@ export function installCopilotMcp(
 ): (() => void) | undefined {
 	const host = mcpHost();
 	if (!ctx.globalStorageUri || !host) return;
-	const storage = ctx.globalStorageUri.fsPath;
 	const server = mcpRuntimePath(ctx);
-	const state = new StateStore(storage);
 	const changed = new v.EventEmitter<void>();
 	const registration = host.lm.registerMcpServerDefinitionProvider(
 		"privateAiConfig.copilot",
@@ -64,10 +62,13 @@ export function installCopilotMcp(
 					))
 				)
 					return [];
+				// Per-workspace storage: grants and the clone live under the
+				// window's workspace root, not the shared global root.
+				const s = services(ctx);
 				const definitions = await Promise.all(
 					folders.map(async (folder) => {
-						const id = state.projectIdFor(folder.uri.toString());
-						const grant = await loadAccess(storage, id, true).catch(
+						const id = s.state.projectIdFor(folder.uri.toString());
+						const grant = await loadAccess(s.storage, id, true).catch(
 							() => undefined,
 						);
 						if (grant?.access.root !== folder.uri.fsPath) return [];
@@ -79,7 +80,7 @@ export function installCopilotMcp(
 							new host.McpStdioServerDefinition(
 								label,
 								"node",
-								[server, storage, id, "copilot"],
+								[server, s.storage, id, "copilot"],
 								{},
 								version,
 							),

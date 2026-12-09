@@ -172,7 +172,7 @@ export async function connectRepository(s: Services): Promise<void> {
 					return;
 				}
 				progress.report({ message: "Saving connection settings" });
-				writeConnection(s.ctx, { remote, branch });
+				await writeConnection(s.ctx, { remote, branch });
 				void ui.showInformationMessage("Private repository connected.");
 			}),
 	);
@@ -182,5 +182,6 @@ export async function rememberDisconnectedSource(s: Services): Promise<void> {
 	const branch = await s.repo.checkedOutBranch();
 	if (!branch) throw new Blocked("clone-wrong-branch");
 	const connection = readConnection(s.ctx);
-	if (connection) writeConnection(s.ctx, { remote: connection.remote, branch });
+	if (connection)
+		await writeConnection(s.ctx, { remote: connection.remote, branch });
 }

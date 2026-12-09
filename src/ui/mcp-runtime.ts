@@ -2,9 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as v from "vscode";
 import { atomicWrite, readIfExists } from "../core/fsx";
-import { StateStore } from "../core/state";
 import { accessPath, settingsPath } from "../mcp/access";
-import { readSettings } from "./settings";
+import { services } from "./services";
 
 export function mcpRuntimePath(ctx: v.ExtensionContext) {
 	return join(ctx.globalStorageUri.fsPath, "mcp", "server.js");
@@ -27,19 +26,16 @@ export function maintainMcpAccess(
 ) {
 	if (!ctx.globalStorageUri) return;
 	async function refresh() {
-		const storage = ctx.globalStorageUri.fsPath;
 		if (!(await readIfExists(mcpRuntimePath(ctx)))) return;
 		await installMcpRuntime(ctx);
-		const state = new StateStore(storage);
-		const settings = readSettings(
-			v.workspace.getConfiguration("privateAiConfig"),
-		);
+		// Per-workspace storage: grants live under the window's workspace root.
+		const s = services(ctx);
 		for (const folder of v.workspace.workspaceFolders ?? []) {
-			const id = state.projectIdFor(folder.uri.toString());
-			if (await readIfExists(await accessPath(storage, id))) {
+			const id = s.state.projectIdFor(folder.uri.toString());
+			if (await readIfExists(await accessPath(s.storage, id))) {
 				await atomicWrite(
-					await settingsPath(storage, id),
-					JSON.stringify(settings),
+					await settingsPath(s.storage, id),
+					JSON.stringify(s.settings),
 				);
 			}
 		}

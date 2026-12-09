@@ -18,11 +18,10 @@ import {
 	rememberedConnection,
 } from "./connect-repository";
 import { configureMcp } from "./mcp-setup";
-import { folder, type Services } from "./services";
+import { clearConnection, folder, type Services } from "./services";
 import { syncCommand } from "./sync-command";
 
 const ui = v.window;
-const config = () => v.workspace.getConfiguration("privateAiConfig");
 
 export const handledCommands = [
 	"configureMcp",
@@ -137,11 +136,7 @@ export async function command(
 				if (reason) throw new Blocked(reason);
 				await rememberDisconnectedSource(s);
 				await fs.rm(repo.repoDir, { recursive: true });
-				await config().update(
-					"repositoryUrl",
-					"",
-					v.ConfigurationTarget.Global,
-				);
+				await clearConnection(s.ctx);
 			});
 		}
 		case "createProfile": {
