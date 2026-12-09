@@ -4,15 +4,51 @@ import { listTracked } from "../core/ignore";
 import { StateStore } from "../core/state";
 import { SyncEngine } from "../core/sync-engine";
 import type { SyncUi } from "../core/types";
+import { repoDir, workspaceRoot } from "../core/workspace-paths";
 import { PrivateRepo } from "../git/private-repo";
 import { readSettings } from "./settings";
+
+const connectionKey = "connection";
+
+export interface Connection {
+	remote: string;
+	branch: string;
+}
+
+export function readConnection(
+	ctx: vscode.ExtensionContext,
+): Connection | undefined {
+	return ctx.workspaceState.get<Connection>(connectionKey);
+}
+
+export function writeConnection(
+	ctx: vscode.ExtensionContext,
+	connection: Connection,
+): void {
+	void ctx.workspaceState.update(connectionKey, connection);
+}
+
+export function clearConnection(ctx: vscode.ExtensionContext): void {
+	void ctx.workspaceState.update(connectionKey, undefined);
+}
+
+export function workspaceUri(): string | undefined {
+	const folders = vscode.workspace.workspaceFolders;
+	if (!folders?.length) return undefined;
+	return folders[0].uri.toString();
+}
+
 export function services(ctx: vscode.ExtensionContext) {
-	const storage = ctx.globalStorageUri.fsPath,
-		state = new StateStore(storage);
+	const workspace = workspaceUri();
+	const base = ctx.globalStorageUri.fsPath;
+	const storage = workspace ? workspaceRoot(base, workspace) : base;
+	const state = new StateStore(storage);
 	const settings = readSettings(
 		vscode.workspace.getConfiguration("privateAiConfig"),
 	);
-	const repo = new PrivateRepo(join(storage, "repo"), settings.branch);
+	const connection = readConnection(ctx);
+	const branch = connection?.branch ?? settings.branch;
+	const repo = new PrivateRepo(repoDir(storage), branch);
 	const engine = (root: string, ui: SyncUi) =>
 		new SyncEngine(
 			state,

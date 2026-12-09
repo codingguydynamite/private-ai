@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { type Services, services } from "./services";
+import { stateDir, workspaceRoot } from "../core/workspace-paths";
+import { type Services, services, workspaceUri } from "./services";
 import { preview } from "./sync-command";
 import { buildPanelModel, type TreeModel, type TreeNode } from "./tree-model";
 
@@ -169,10 +170,12 @@ export function installTree(
 		if (uris.some((uri) => vscode.workspace.getWorkspaceFolder(uri)))
 			scheduleRefresh();
 	}
-	if (context.globalStorageUri) {
+	const workspace = workspaceUri();
+	const baseDir = context.globalStorageUri?.fsPath;
+	if (baseDir && workspace) {
+		const storage = workspaceRoot(baseDir, workspace);
 		const baselines = vscode.Uri.joinPath(
-			context.globalStorageUri,
-			"state",
+			vscode.Uri.file(stateDir(storage)),
 			"baseline",
 		);
 		const watcher = vscode.workspace.createFileSystemWatcher(

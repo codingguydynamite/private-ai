@@ -1,62 +1,23 @@
-import { join } from "node:path";
 import * as vscode from "vscode";
-import { z } from "zod";
-import { atomicWrite, readIfExists } from "../core/fsx";
 import { Blocked, withLock } from "../core/profile-ops";
 import { GitError } from "../core/types";
 import { isBranchName, listRemoteBranches } from "../git/branches";
 import { validateRemoteUrl } from "../git/git";
 import { type GitIdentity, PrivateRepo } from "../git/private-repo";
 import { readGitIdentity } from "../git/private-repo-ops";
-import type { Services } from "./services";
+import {
+	type Connection,
+	readConnection,
+	type Services,
+	writeConnection,
+} from "./services";
 
-const connectionSchema = z.object({ remote: z.string(), branch: z.string() });
-type Connection = z.infer<typeof connectionSchema>;
-
-const connectionKey = "lastRepositoryConnection";
 const ui = vscode.window;
-
-function connectionPath(storage: string): string {
-	return join(storage, "state", "last-connection.json");
-}
 
 export async function rememberedConnection(
 	s: Services,
 ): Promise<Connection | undefined> {
-	const raw = await readIfExists(connectionPath(s.storage));
-	if (raw) {
-		try {
-			const cached = connectionSchema.safeParse(
-				JSON.parse(Buffer.from(raw).toString("utf8")),
-			);
-			if (cached.success) return cached.data;
-		} catch {
-			/* A damaged connection cache can be replaced when reconnecting. */
-		}
-	}
-	return s.ctx.globalState.get<Connection>(connectionKey);
-}
-
-function rememberConnection(
-	storage: string,
-	connection: Connection,
-): Promise<void> {
-	return atomicWrite(
-		connectionPath(storage),
-		JSON.stringify(connection),
-		0o600,
-	);
-}
-
-export async function migrateRememberedConnection(
-	ctx: vscode.ExtensionContext,
-): Promise<void> {
-	const previous = ctx.globalState.get<Connection>(connectionKey);
-	if (!previous) return;
-	const storage = ctx.globalStorageUri.fsPath;
-	if (!(await readIfExists(connectionPath(storage))))
-		await rememberConnection(storage, connectionSchema.parse(previous));
-	await ctx.globalState.update(connectionKey, undefined);
+	return readConnection(s.ctx);
 }
 
 async function selectBranch(
@@ -211,18 +172,7 @@ export async function connectRepository(s: Services): Promise<void> {
 					return;
 				}
 				progress.report({ message: "Saving connection settings" });
-				const config = vscode.workspace.getConfiguration("privateAiConfig");
-				await config.update(
-					"defaultBranch",
-					branch,
-					vscode.ConfigurationTarget.Global,
-				);
-				await config.update(
-					"repositoryUrl",
-					remote,
-					vscode.ConfigurationTarget.Global,
-				);
-				await rememberConnection(s.storage, { remote, branch });
+				writeConnection(s.ctx, { remote, branch });
 				void ui.showInformationMessage("Private repository connected.");
 			}),
 	);
@@ -231,5 +181,6 @@ export async function connectRepository(s: Services): Promise<void> {
 export async function rememberDisconnectedSource(s: Services): Promise<void> {
 	const branch = await s.repo.checkedOutBranch();
 	if (!branch) throw new Blocked("clone-wrong-branch");
-	await rememberConnection(s.storage, { remote: s.settings.remote, branch });
+	const connection = readConnection(s.ctx);
+	if (connection) writeConnection(s.ctx, { remote: connection.remote, branch });
 }

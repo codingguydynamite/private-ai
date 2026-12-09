@@ -19,6 +19,7 @@ import { resolveInside, validateDestPath } from "../core/paths";
 import { withLock } from "../core/profile-ops";
 import { SyncEngine } from "../core/sync-engine";
 import type { SyncUi } from "../core/types";
+import { repoDir } from "../core/workspace-paths";
 import { PrivateRepo } from "../git/private-repo";
 import { loadAccess } from "./access";
 import type { ToolName } from "./protocol";
@@ -42,7 +43,7 @@ export async function runTool(
 	const { access, state, project } = await loadAccess(storage, id, copilot);
 	const scope = JSON.stringify(access);
 	const { root, settings } = access;
-	const repo = new PrivateRepo(join(storage, "repo"), settings.branch);
+	const repo = new PrivateRepo(repoDir(storage), settings.branch);
 	const engine = (ui: SyncUi) =>
 		new SyncEngine(
 			state,

@@ -73,8 +73,17 @@ async function emptyRepository() {
 		...readSettings({ get: (_name, fallback) => fallback }),
 		branch,
 	};
+	const workspaceStateMap = new Map<string, unknown>();
 	const ctx = {
 		globalState: { get: () => undefined, update: async () => {} },
+		workspaceState: {
+			get: <T>(key: string): T | undefined =>
+				workspaceStateMap.get(key) as T | undefined,
+			update: async (key: string, value: unknown) => {
+				if (value === undefined) workspaceStateMap.delete(key);
+				else workspaceStateMap.set(key, value);
+			},
+		},
 	} as unknown as ExtensionContext;
 	const repo = new PrivateRepo(join(storage, "repo"), branch);
 	const state = new StateStore(storage);
@@ -104,8 +113,6 @@ it("connects an empty repository with a partial Git identity and publishes the p
 	expect(await git(["ls-tree", "--name-only", branch], bare)).toBe(
 		".gitattributes\nprivate-ai.json",
 	);
-	expect(ui.update).toHaveBeenCalledWith("defaultBranch", branch, 1);
-	expect(ui.update).toHaveBeenCalledWith("repositoryUrl", remote, 1);
 
 	await createProfileAndPush(
 		storage,

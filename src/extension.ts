@@ -4,7 +4,6 @@ import { Blocked } from "./core/profile-ops";
 import { redact } from "./git/git";
 import { command, handledCommands, showBlocked } from "./ui/commands";
 import { installConflictEditor } from "./ui/conflict-editor";
-import { migrateRememberedConnection } from "./ui/connect-repository";
 import { installCopilotMcp } from "./ui/copilot-mcp";
 import { installGitSync } from "./ui/git-sync";
 import { maintainMcpAccess } from "./ui/mcp-runtime";
@@ -47,11 +46,12 @@ export function activate(ctx: v.ExtensionContext) {
 	ctx.subscriptions.push(log);
 	const uninstallReady =
 		ctx.globalStorageUri && ctx.extensionMode === v.ExtensionMode.Production
-			? trackUninstallStorage(ctx.extensionPath, ctx.globalStorageUri.fsPath)
-					.then(() => migrateRememberedConnection(ctx))
-					.catch(() => {
-						log.appendLine("Could not prepare Private AI uninstall cleanup.");
-					})
+			? trackUninstallStorage(
+					ctx.extensionPath,
+					ctx.globalStorageUri.fsPath,
+				).catch(() => {
+					log.appendLine("Could not prepare Private AI uninstall cleanup.");
+				})
 			: undefined;
 	let running = false;
 	async function runExclusive<T>(
