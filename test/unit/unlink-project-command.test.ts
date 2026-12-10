@@ -47,17 +47,17 @@ it.each([
 
 		const uri = pathToFileURL(workspace);
 		const state = new StateStore(storage);
-		const id = state.projectIdFor(uri.href);
-		await state.saveProject({
-			id,
+		const id = state.workspaceIdFor(uri.href);
+		await state.saveWorkspaceLink({
+			workspaceId: id,
 			workspaceUri: uri.href,
-			profileId: "team",
+			projectId: "team",
 			linkedAt: new Date().toISOString(),
 		});
 		await state.writeBaseline({
 			version: 1,
-			projectId: id,
-			profileId: "team",
+			workspaceId: id,
+			projectId: "team",
 			baseCommit: null,
 			files: {},
 		});
@@ -97,7 +97,9 @@ it.each([
 			...buttons,
 		);
 		expect(
-			(await state.listProjects()).some((project) => project.id === id),
+			(await state.listWorkspaceLinks()).some(
+				(project) => project.workspaceId === id,
+			),
 		).toBe(linked);
 		expect(await readFile(aiFile, "utf8")).toBe(instructions);
 		expect(await readFile(ignoreFile, "utf8")).toBe(

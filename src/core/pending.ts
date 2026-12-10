@@ -41,7 +41,7 @@ export async function readResolved(
 export function validateResolution(dest: string, bytes: Uint8Array): void {
 	const text = Buffer.from(bytes).toString("utf8");
 	if (
-		/^(?:<{7} |>{7} |<{15} |\|{15} Last synced version|={15} (?:Private profile|Colleague's changes)|>{15} End conflict)/m.test(
+		/^(?:<{7} |>{7} |<{15} |\|{15} Last synced version|={15} Colleague's changes|>{15} End conflict)/m.test(
 			text,
 		)
 	) {

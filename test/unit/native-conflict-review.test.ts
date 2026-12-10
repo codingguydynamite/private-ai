@@ -3,8 +3,8 @@ import { contentHash } from "../../src/core/hash";
 import type {
 	ConflictData,
 	Decision,
-	Project,
 	SyncPlan,
+	WorkspaceLink,
 } from "../../src/core/types";
 import { ReviewUi } from "../../src/ui/review-ui";
 import type { Services } from "../../src/ui/services";
@@ -60,23 +60,23 @@ it("opens the selected conflict directly and syncs after the draft is accepted",
 	const root = await tempDir();
 	const storage = await tempDir();
 	const dest = "AGENTS.md";
-	const project: Project = {
-		id: "p",
+	const project: WorkspaceLink = {
+		workspaceId: "p",
 		workspaceUri: "file:///workspace",
-		profileId: "main",
+		projectId: "main",
 		linkedAt: "",
 	};
 	const conflict = {
 		dest,
 		kind: "content",
 		local: Buffer.from("mine\n"),
-		remote: Buffer.from("profile\n"),
+		remote: Buffer.from("project\n"),
 		segments: [
 			{
 				type: "conflict",
 				local: "mine\n",
 				base: "base\n",
-				remote: "profile\n",
+				remote: "project\n",
 			},
 		],
 	} satisfies ConflictData;

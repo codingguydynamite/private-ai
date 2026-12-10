@@ -40,7 +40,7 @@ it("labels the documentation action as a guide for a manual history rewrite", as
 	const services = {
 		settings: { branch: "main" },
 		state: {
-			listProjects: async () => [{ workspaceUri: "file:///workspace" }],
+			listWorkspaceLinks: async () => [{ workspaceUri: "file:///workspace" }],
 		},
 		repo: {
 			isConnectedTo: async () => true,

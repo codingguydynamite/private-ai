@@ -107,8 +107,8 @@
 				"category": "Private AI"
 			},
 			{
-				"command": "privateAiConfig.createProfile",
-				"title": "Create Profile",
+				"command": "privateAiConfig.createProject",
+				"title": "Create Project",
 				"category": "Private AI"
 			},
 			{
@@ -159,7 +159,7 @@
 			"properties": {
 				"privateAiConfig.managedPatterns": {
 					"type": "array",
-					"markdownDescription": "Paths to discover for sync, relative to the workspace root. Use a file path such as `AGENTS.md` or end a folder path with `/` to include its contents. Use `/` as the separator. Use #privateAiConfig.excludePatterns# to skip files already in the linked profile or previously synced.",
+					"markdownDescription": "Paths to discover for sync, relative to the workspace root. Use a file path such as `AGENTS.md` or end a folder path with `/` to include its contents. Use `/` as the separator. Use #privateAiConfig.excludePatterns# to skip files already in the linked project or previously synced.",
 					"default": [
 						"AGENTS.md",
 						"CLAUDE.md",
@@ -180,7 +180,7 @@
 				},
 				"privateAiConfig.excludePatterns": {
 					"type": "array",
-					"markdownDescription": "Workspace-relative paths to skip during sync, including files already in the linked profile or previously synced. Use a file path or end a folder path with `/` to skip its contents.",
+					"markdownDescription": "Workspace-relative paths to skip during sync, including files already in the linked project or previously synced. Use a file path or end a folder path with `/` to skip its contents.",
 					"default": [],
 					"scope": "machine",
 					"items": {
@@ -207,13 +207,8 @@
 					"type": "boolean",
 					"default": true,
 					"scope": "machine",
-					"description": "Enable Auto Sync when the current project branch changes commit or a push updates its upstream. Pull incoming changes and publish saved local changes to the private profile for already ignored paths. Use Sync to review changes that need attention."
-				},
-				"privateAiConfig.sync.maxRetries": {
-					"type": "number",
-					"default": 3,
-					"scope": "machine",
-					"minimum": 1
+					"title": "Auto Sync",
+					"description": "Pull eligible private changes when the current branch changes commit. Sync and publish eligible saved changes when VS Code detects a push."
 				}
 			}
 		}

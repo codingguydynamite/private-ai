@@ -3,9 +3,9 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import { applyIgnore, computeEntries, workspacePrefix } from "../core/ignore";
 import { validateDestPath } from "../core/paths";
-import { Blocked, withLock } from "../core/profile-ops";
+import { Blocked, withLock } from "../core/project-ops";
 import { isExcludedName, matchesPattern } from "../core/scanner";
-import type { Project } from "../core/types";
+import type { WorkspaceLink } from "../core/types";
 import { clientFileIgnored, clientGitPath } from "../git/client-file";
 import { untrackCommand } from "./outside-sync-guide";
 import { type Services, targetFolder } from "./services";
@@ -53,7 +53,7 @@ async function explainTracking(root: string, dest: string): Promise<boolean> {
 async function protectFile(
 	s: Services,
 	root: string,
-	project: Project,
+	project: WorkspaceLink,
 	dest: string,
 ): Promise<boolean> {
 	if (await clientFileIgnored(root, dest)) return true;
@@ -111,7 +111,7 @@ async function protectFile(
 			root,
 			target,
 			entries,
-			join(s.storage, "backups", project.id, randomUUID()),
+			join(s.storage, "backups", project.workspaceId, randomUUID()),
 		);
 		if (await clientFileIgnored(root, dest)) return true;
 		void vscode.window.showWarningMessage(
@@ -135,7 +135,7 @@ export async function bringBackIntoSync(
 	}
 	const dest = validateDestPath(path);
 	const root = folder.uri.fsPath;
-	const project = (await s.state.listProjects({ readOnly: true })).find(
+	const project = (await s.state.listWorkspaceLinks({ readOnly: true })).find(
 		(item) => item.workspaceUri === folder.uri.toString(),
 	);
 	if (!project) throw new Blocked("not-linked");

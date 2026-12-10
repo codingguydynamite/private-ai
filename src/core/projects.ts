@@ -8,7 +8,7 @@ import {
 	resolveInside,
 	validateDestPath,
 } from "./paths";
-import type { ProfileFile } from "./types";
+import type { ProjectFile } from "./types";
 
 const idSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 const manifestSchema = z.object({
@@ -19,7 +19,7 @@ type Manifest = z.infer<typeof manifestSchema>;
 
 function parseManifest(value: unknown): Manifest {
 	const result = manifestSchema.safeParse(value);
-	if (!result.success) throw new Error("Invalid profile manifest");
+	if (!result.success) throw new Error("Invalid project manifest");
 	return result.data;
 }
 
@@ -27,19 +27,19 @@ function missing(error: unknown): boolean {
 	return (error as NodeJS.ErrnoException).code === "ENOENT";
 }
 
-async function profileDirectory(repo: string, id: string) {
-	if (!idSchema.safeParse(id).success) throw new Error("Invalid profile id");
+async function projectDirectory(repo: string, id: string) {
+	if (!idSchema.safeParse(id).success) throw new Error("Invalid project id");
 	validateDestPath(id);
-	await resolveInside(repo, "profiles");
-	return resolveInside(repo, `profiles/${id}`);
+	await resolveInside(repo, "projects");
+	return resolveInside(repo, `projects/${id}`);
 }
 
-export async function profileExists(
+export async function projectExists(
 	repo: string,
 	id: string,
 ): Promise<boolean> {
-	await profileDirectory(repo, id);
-	const manifest = await resolveInside(repo, `profiles/${id}/profile.json`);
+	await projectDirectory(repo, id);
+	const manifest = await resolveInside(repo, `projects/${id}/project.json`);
 	try {
 		return (await fs.lstat(manifest)).isFile();
 	} catch (error) {
@@ -48,8 +48,8 @@ export async function profileExists(
 	}
 }
 
-export async function listProfiles(repo: string): Promise<string[]> {
-	const directory = await resolveInside(repo, "profiles");
+export async function listProjects(repo: string): Promise<string[]> {
+	const directory = await resolveInside(repo, "projects");
 	const entries = await fs
 		.readdir(directory, { withFileTypes: true })
 		.catch((error) => {
@@ -58,32 +58,32 @@ export async function listProfiles(repo: string): Promise<string[]> {
 		});
 	const ids: string[] = [];
 	for (const entry of entries) {
-		await resolveInside(repo, `profiles/${entry.name}`);
-		if (entry.isDirectory() && (await profileExists(repo, entry.name)))
+		await resolveInside(repo, `projects/${entry.name}`);
+		if (entry.isDirectory() && (await projectExists(repo, entry.name)))
 			ids.push(entry.name);
 	}
 	return ids.sort();
 }
 
-export async function readProfile(repo: string, id: string): Promise<Manifest> {
-	await profileDirectory(repo, id);
-	const manifest = await resolveInside(repo, `profiles/${id}/profile.json`);
+export async function readProject(repo: string, id: string): Promise<Manifest> {
+	await projectDirectory(repo, id);
+	const manifest = await resolveInside(repo, `projects/${id}/project.json`);
 	const text = await fs.readFile(manifest, "utf8");
 	try {
 		return parseManifest(JSON.parse(text));
 	} catch {
-		throw new Error("Invalid profile manifest");
+		throw new Error("Invalid project manifest");
 	}
 }
 
 type OnSkippedPath = (dest: string) => void;
 
-export async function listProfileFiles(
+export async function listProjectFiles(
 	repo: string,
 	id: string,
 	onSkipped?: OnSkippedPath,
-): Promise<ProfileFile[]> {
-	await readProfile(repo, id);
+): Promise<ProjectFile[]> {
+	await readProject(repo, id);
 	if (onSkipped && process.platform === "win32")
 		await reportSparseFiles(repo, id, onSkipped);
 	return collectFiles(repo, id, onSkipped);
@@ -94,11 +94,11 @@ async function reportSparseFiles(
 	id: string,
 	onSkipped: OnSkippedPath,
 ): Promise<void> {
-	const root = `profiles/${id}/files`;
+	const root = `projects/${id}/files`;
 	const result = await runGit(["ls-files", "-t", "-z", "--", root], {
 		cwd: repo,
 	});
-	if (result.code !== 0) return; // Directory-backed profile readers may have no Git index.
+	if (result.code !== 0) return; // Directory-backed project readers may have no Git index.
 	const prefix = `S ${root}/`;
 	for (const entry of result.stdout.split("\0")) {
 		if (!entry.startsWith(prefix)) continue;
@@ -111,9 +111,9 @@ async function collectFiles(
 	repo: string,
 	id: string,
 	onSkipped?: OnSkippedPath,
-): Promise<ProfileFile[]> {
-	const files: ProfileFile[] = [];
-	const root = `profiles/${id}/files`;
+): Promise<ProjectFile[]> {
+	const files: ProjectFile[] = [];
+	const root = `projects/${id}/files`;
 	const directory = await resolveInside(repo, root);
 	try {
 		await fs.lstat(directory);
@@ -133,30 +133,30 @@ async function collectFiles(
 			const target = await resolveInside(repo, repoPath);
 			if (entry.isDirectory()) await walk(`${dest}/`, target);
 			else if (entry.isFile()) files.push({ dest, origin: id, repoPath });
-			else throw new Error("Unsupported profile file");
+			else throw new Error("Unsupported project file");
 		}
 	}
 	await walk("", directory);
 	const destinations = files.map((file) => file.dest);
 	if (hasCaseCollision(destinations).length)
-		throw new Error("Profile destination case collision");
+		throw new Error("Project destination case collision");
 	return files.sort((a, b) => (a.dest < b.dest ? -1 : a.dest > b.dest ? 1 : 0));
 }
 
-export async function writeNewProfile(
+export async function writeNewProject(
 	repo: string,
 	id: string,
 	description: string,
 ): Promise<string[]> {
-	const directory = await profileDirectory(repo, id);
+	const directory = await projectDirectory(repo, id);
 	const manifest = parseManifest({ version: 1, description });
 	await collectFiles(repo, id);
 	await fs.mkdir(directory, { recursive: true });
-	const repoPath = `profiles/${id}/profile.json`;
+	const repoPath = `projects/${id}/project.json`;
 	const target = await resolveInside(repo, repoPath);
 	const temporary = await resolveInside(
 		repo,
-		`profiles/${id}/${randomUUID()}.tmp`,
+		`projects/${id}/${randomUUID()}.tmp`,
 	);
 	const handle = await fs.open(temporary, "wx");
 	try {
@@ -166,7 +166,16 @@ export async function writeNewProfile(
 			await handle.close();
 		}
 		// Publish complete bytes atomically. A concurrent creator keeps its manifest.
-		await fs.link(temporary, target);
+		try {
+			await fs.link(temporary, target);
+		} catch (error) {
+			if (
+				(error as NodeJS.ErrnoException).code !== "EPERM" ||
+				process.platform !== "win32"
+			)
+				throw error;
+			await fs.copyFile(temporary, target, fs.constants.COPYFILE_EXCL);
+		}
 	} finally {
 		await fs.unlink(temporary);
 	}

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 	getWorkspaceFolder: vi.fn(),
 	clientGitReady: vi.fn(),
 	notify: vi.fn(),
+	shellEvent: vi.fn(),
 }));
 vi.mock("vscode", () => ({
 	extensions: { getExtension: mocks.extension },
@@ -26,7 +27,10 @@ vi.mock("vscode", () => ({
 		onDidChangeConfiguration: () => ({ dispose() {} }),
 		getWorkspaceFolder: mocks.getWorkspaceFolder,
 	},
-	window: { showInformationMessage: mocks.notify },
+	window: {
+		showInformationMessage: mocks.notify,
+		onDidEndTerminalShellExecution: mocks.shellEvent,
+	},
 	commands: { executeCommand: vi.fn() },
 }));
 vi.mock("../../src/git/client-state", () => ({
@@ -66,6 +70,7 @@ it("coalesces repeated Git events, waits for a rebase, and refreshes on a branch
 		onDidOpenRepository: noopListener,
 		onDidCloseRepository: noopListener,
 	};
+	mocks.shellEvent.mockReturnValue(noopListener());
 	mocks.extension.mockReturnValue({
 		isActive: true,
 		exports: {
@@ -77,7 +82,7 @@ it("coalesces repeated Git events, waits for a rebase, and refreshes on a branch
 	const check = vi.fn().mockResolvedValue({ status: "cancelled" });
 	mocks.services.mockReturnValue({
 		settings: { afterGitChange: true },
-		state: { listProjects: () => [{ workspaceUri }] },
+		state: { listWorkspaceLinks: () => [{ workspaceUri }] },
 		engine: () => ({ checkAfterGitChange: check }),
 	});
 	mocks.clientGitReady.mockResolvedValue(true);
@@ -122,11 +127,32 @@ it("coalesces repeated Git events, waits for a rebase, and refreshes on a branch
 	await settle();
 	expect(check).toHaveBeenCalledTimes(2);
 
+	const shell = mocks.shellEvent.mock.calls[0][0];
+	const execution = {
+		cwd: folder.uri,
+		commandLine: { value: "git push", isTrusted: true },
+	};
+	shell({ execution, exitCode: 1 });
+	await settle();
+	expect(check).toHaveBeenCalledTimes(2);
+	shell({ execution, exitCode: 0 });
+	await settle();
+	expect(check.mock.lastCall?.[1]).toMatchObject({ mode: "sync" });
+	shell({
+		execution: {
+			...execution,
+			commandLine: { value: "git pull", isTrusted: true },
+		},
+		exitCode: 0,
+	});
+	await settle();
+	expect(check).toHaveBeenCalledTimes(4);
+	expect(check.mock.lastCall?.[1]).toMatchObject({ mode: "pull" });
 	refresh.mockClear();
 	repo.state.HEAD = { name: "other", commit: "different" };
 	notifyState();
 	await settle();
 	expect(refresh).toHaveBeenCalledOnce();
-	expect(check).toHaveBeenCalledTimes(2);
+	expect(check).toHaveBeenCalledTimes(4);
 	for (const subscription of subscriptions) subscription.dispose();
 });

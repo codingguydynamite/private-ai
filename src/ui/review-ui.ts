@@ -10,9 +10,9 @@ import type {
 	ConflictData,
 	Decision,
 	PlanItem,
-	Project,
 	SyncPlan,
 	SyncUi,
+	WorkspaceLink,
 } from "../core/types";
 import { renderConflictDraft } from "./conflict-blocks";
 import { hasConflictEditor, openConflictEditor } from "./conflict-editor";
@@ -81,7 +81,7 @@ export class ReviewUi implements SyncUi {
 	constructor(
 		private readonly services: Services,
 		private readonly root: string,
-		private readonly project: Project,
+		private readonly project: WorkspaceLink,
 		private initialDest?: string,
 		private readonly mode: ReviewMode = "sync",
 		private readonly resolveInSync: (dest: string) => PromiseLike<unknown> = (
@@ -99,7 +99,7 @@ export class ReviewUi implements SyncUi {
 		conflict?: ConflictData,
 		readOnlyPreview = false,
 	): Promise<boolean> {
-		const repoPath = `profiles/${this.project.profileId}/files/${item.dest}`;
+		const repoPath = `projects/${this.project.projectId}/files/${item.dest}`;
 		const local = conflict
 			? conflict.local
 			: item.local
@@ -215,7 +215,7 @@ export class ReviewUi implements SyncUi {
 				);
 			return [];
 		}
-		const pendingPath = `pending/${this.project.id}/${randomUUID()}`;
+		const pendingPath = `pending/${this.project.workspaceId}/${randomUUID()}`;
 		let usedDraft = false;
 		const getPendingDir: DraftDirectory = async () => {
 			const dir = await resolveInside(this.services.storage, pendingPath);

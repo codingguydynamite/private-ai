@@ -108,8 +108,10 @@ beforeEach(() => {
 		settings: { ignoreTarget: "none" },
 		repo: { isConnectedTo: async () => true },
 		state: {
-			listProjects: async () => [{ id: "project", workspaceUri }],
-			projectIdFor: () => "project",
+			listWorkspaceLinks: async () => [
+				{ workspaceId: "project", workspaceUri },
+			],
+			workspaceIdFor: () => "project",
 			readBaseline: async () => ({}),
 		},
 		engine: (_root: string, ui: SyncUi) => ({ sync: () => mocks.sync(ui) }),

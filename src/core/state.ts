@@ -7,18 +7,18 @@ import * as path from "node:path";
 import { z } from "zod";
 import { atomicWrite, readIfExists, removeIfExists } from "./fsx";
 import { validateDestPath } from "./paths";
-import type { Baseline, Project, Sha256 } from "./types";
+import type { Baseline, Sha256, WorkspaceLink } from "./types";
 
 // Zod schemas validate every JSON file on read and write.
 
-const ProjectSchema = z.object({
-	id: z.string(),
+const WorkspaceLinkSchema = z.object({
+	workspaceId: z.string(),
 	workspaceUri: z.string(),
-	profileId: z.string(),
+	projectId: z.string(),
 	linkedAt: z.string(),
 });
 
-const ProjectsFileSchema = z.record(z.string(), ProjectSchema);
+const WorkspaceLinksSchema = z.record(z.string(), WorkspaceLinkSchema);
 
 const Sha256Schema = z
 	.string()
@@ -40,8 +40,8 @@ const DestPathKey = z.string().refine((p) => {
 
 const BaselineSchema = z.object({
 	version: z.literal(1),
+	workspaceId: z.string(),
 	projectId: z.string(),
-	profileId: z.string(),
 	baseCommit: z.string().nullable(),
 	files: z.record(DestPathKey, BaselineEntrySchema),
 });
@@ -99,22 +99,22 @@ export class StateStore {
 		return path.join(this.rootDir, "state");
 	}
 
-	private get projectsPath(): string {
-		return path.join(this.stateDir, "projects.json");
+	private get workspaceLinksPath(): string {
+		return path.join(this.stateDir, "workspace-links.json");
 	}
 
-	private baselinePath(projectId: string): string {
-		return path.join(this.stateDir, "baseline", `${projectId}.json`);
+	private baselinePath(workspaceId: string): string {
+		return path.join(this.stateDir, "baseline", `${workspaceId}.json`);
 	}
 
 	private detachedBaselinePath(
+		workspaceId: string,
 		projectId: string,
-		profileId: string,
 		source: RepositorySource,
 	): string {
 		const key = createHash("sha256")
 			.update(
-				JSON.stringify([projectId, profileId, source.remote, source.branch]),
+				JSON.stringify([workspaceId, projectId, source.remote, source.branch]),
 			)
 			.digest("hex");
 		return path.join(this.stateDir, "detached-baseline", `${key}.json`);
@@ -128,79 +128,87 @@ export class StateStore {
 		await atomicWrite(filePath, `${JSON.stringify(data, null, 2)}\n`);
 	}
 
-	/** projectId = first 12 hex chars of sha256 of the workspace folder URI string. */
-	projectIdFor(workspaceUri: string): string {
+	/** workspaceId = first 12 hex chars of sha256 of the workspace folder URI string. */
+	workspaceIdFor(workspaceUri: string): string {
 		return createHash("sha256")
 			.update(workspaceUri, "utf8")
 			.digest("hex")
 			.slice(0, 12);
 	}
 
-	async listProjects(options?: StateReadOptions): Promise<Project[]> {
+	async listWorkspaceLinks(
+		options?: StateReadOptions,
+	): Promise<WorkspaceLink[]> {
 		const data = await readJsonOrMissing(
-			this.projectsPath,
-			ProjectsFileSchema,
+			this.workspaceLinksPath,
+			WorkspaceLinksSchema,
 			options,
 		);
 		if (data === undefined) return [];
 		return [...Object.values(data)];
 	}
 
-	async saveProject(project: Project): Promise<void> {
-		const parsed = ProjectSchema.parse(project);
+	async saveWorkspaceLink(project: WorkspaceLink): Promise<void> {
+		const parsed = WorkspaceLinkSchema.parse(project);
 		const data =
-			(await readJsonOrMissing(this.projectsPath, ProjectsFileSchema)) ?? {};
-		data[parsed.id] = parsed;
-		await this.writeJson(this.projectsPath, data);
+			(await readJsonOrMissing(
+				this.workspaceLinksPath,
+				WorkspaceLinksSchema,
+			)) ?? {};
+		data[parsed.workspaceId] = parsed;
+		await this.writeJson(this.workspaceLinksPath, data);
 	}
 
 	/** Remove the project entry and its baseline file. */
-	async removeProject(projectId: string): Promise<void> {
-		const data = await readJsonOrMissing(this.projectsPath, ProjectsFileSchema);
+	async removeWorkspaceLink(workspaceId: string): Promise<void> {
+		const data = await readJsonOrMissing(
+			this.workspaceLinksPath,
+			WorkspaceLinksSchema,
+		);
 		if (data !== undefined) {
-			delete data[projectId];
-			await this.writeJson(this.projectsPath, data);
+			delete data[workspaceId];
+			await this.writeJson(this.workspaceLinksPath, data);
 		}
-		await removeIfExists(this.baselinePath(projectId));
+		await removeIfExists(this.baselinePath(workspaceId));
 	}
 
 	/** Read a baseline; returns an empty baseline when the file is missing or corrupt. */
 	async readBaseline(
-		projectId: string,
+		workspaceId: string,
 		options?: StateReadOptions,
 	): Promise<Baseline> {
 		const existing = await readJsonOrMissing(
-			this.baselinePath(projectId),
+			this.baselinePath(workspaceId),
 			BaselineSchema,
 			options,
 		);
 		if (existing !== undefined) {
-			// Only files from the linked profile may establish a sync baseline.
+			// Only files from the linked project may establish a sync baseline.
 			const files = Object.fromEntries(
 				Object.entries(existing.files).filter(
-					([, entry]) => entry.origin === existing.profileId,
+					([, entry]) => entry.origin === existing.projectId,
 				),
 			);
 			return { ...existing, files };
 		}
-		const project = (await this.listProjects(options)).find(
-			(p) => p.id === projectId,
+		const project = (await this.listWorkspaceLinks(options)).find(
+			(p) => p.workspaceId === workspaceId,
 		);
 		return {
 			version: 1,
-			projectId,
-			profileId: project?.profileId ?? "",
+			workspaceId,
+			projectId: project?.projectId ?? "",
 			baseCommit: null,
 			files: {},
 		};
 	}
 
 	/** Return the modification time of the last stored sync baseline, if present. */
-	async baselineUpdatedAt(projectId: string): Promise<Date | undefined> {
-		if (!/^[0-9a-f]{12}$/.test(projectId))
+	async baselineUpdatedAt(workspaceId: string): Promise<Date | undefined> {
+		if (!/^[0-9a-f]{12}$/.test(workspaceId))
 			throw new Error("Invalid project identity");
 		const stat = await fsp
-			.lstat(this.baselinePath(projectId))
+			.lstat(this.baselinePath(workspaceId))
 			.catch((error: NodeJS.ErrnoException) => {
 				if (error.code === "ENOENT") return undefined;
 				throw error;
@@ -209,7 +217,7 @@ export class StateStore {
 	}
 	async writeBaseline(baseline: Baseline): Promise<void> {
 		const parsed = BaselineSchema.parse(baseline);
-		await this.writeJson(this.baselinePath(parsed.projectId), parsed);
+		await this.writeJson(this.baselinePath(parsed.workspaceId), parsed);
 	}
 
 	async saveDetachedBaseline(
@@ -218,21 +226,21 @@ export class StateStore {
 	): Promise<void> {
 		const parsed = BaselineSchema.parse(baseline);
 		await this.writeJson(
-			this.detachedBaselinePath(parsed.projectId, parsed.profileId, source),
+			this.detachedBaselinePath(parsed.workspaceId, parsed.projectId, source),
 			parsed,
 		);
 	}
 
 	async readDetachedBaseline(
-		project: Project,
+		project: WorkspaceLink,
 		source: RepositorySource,
 	): Promise<Baseline | undefined> {
-		const { id, profileId } = project;
+		const { workspaceId: id, projectId } = project;
 		const baseline = await readJsonOrMissing(
-			this.detachedBaselinePath(id, profileId, source),
+			this.detachedBaselinePath(id, projectId, source),
 			BaselineSchema,
 		);
-		if (baseline?.projectId === id && baseline.profileId === profileId)
+		if (baseline?.workspaceId === id && baseline.projectId === projectId)
 			return baseline;
 	}
 

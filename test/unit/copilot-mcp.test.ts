@@ -76,14 +76,14 @@ async function fixture() {
 		name: "project",
 		uri: { fsPath: root, toString: () => workspaceUri },
 	};
-	const id = state.projectIdFor(workspaceUri);
+	const id = state.workspaceIdFor(workspaceUri);
 	const project = {
-		id,
+		workspaceId: id,
 		workspaceUri,
-		profileId: "dev",
+		projectId: "dev",
 		linkedAt: "initial-link",
 	};
-	await state.saveProject(project);
+	await state.saveWorkspaceLink(project);
 	mocks.folder.mockResolvedValue(folder);
 	mocks.workspace.workspaceFolders = [folder];
 	const settings = {
@@ -91,7 +91,6 @@ async function fixture() {
 		branch: "main",
 		patterns: ["AGENTS.md"],
 		excludes: [],
-		maxRetries: 3,
 		backupRetention: 10,
 		ignoreTarget: "none",
 	};
@@ -196,7 +195,7 @@ it("binds Copilot consent to the current link and preserves it when copying sett
 	await configureMcp(services);
 	expect(await provider.provideMcpServerDefinitions()).toHaveLength(1);
 
-	await services.state.saveProject({ ...project, linkedAt: "relinked" });
+	await services.state.saveWorkspaceLink({ ...project, linkedAt: "relinked" });
 	expect(await provider.provideMcpServerDefinitions()).toEqual([]);
 	await configureMcp(services);
 	expect(await provider.provideMcpServerDefinitions()).toEqual([]);

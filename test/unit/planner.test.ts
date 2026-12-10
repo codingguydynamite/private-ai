@@ -4,8 +4,8 @@ import type { Baseline } from "../../src/core/types";
 
 const baseline: Baseline = {
 	version: 1,
-	projectId: "p",
-	profileId: "own",
+	workspaceId: "p",
+	projectId: "own",
 	baseCommit: null,
 	files: {},
 };
@@ -35,7 +35,7 @@ rows.forEach(([b, l, r, action, kind], index) => {
 			},
 			local: new Map(l ? [["file", side(l)]] : []),
 			remote: new Map(r ? [["file", side(r)]] : []),
-			linkedProfile: "own",
+			linkedProject: "own",
 		};
 		const [item] = buildPlan(input).items;
 		expect(item.action).toBe(action);
@@ -48,7 +48,7 @@ it.each([2, 3])("mass deletion with %i of five missing", (missing) => {
 	const files = Object.fromEntries(paths.map((p) => [p, side("x")]));
 	const plan = buildPlan({
 		baseline: { ...baseline, files },
-		linkedProfile: "own",
+		linkedProject: "own",
 		remote: new Map(Object.entries(files)),
 		local: new Map(paths.slice(missing).map((p) => [p, side("x")])),
 	});
@@ -64,7 +64,7 @@ it.each(["base", "local", "remote"])("binary %s in row nine", (which) => {
 		baseBinary: new Set(which === "base" ? ["a"] : []),
 		local: new Map([["a", { ...side("y"), binary: which === "local" }]]),
 		remote: new Map([["a", { ...side("z"), binary: which === "remote" }]]),
-		linkedProfile: "own",
+		linkedProject: "own",
 	});
 	expect(plan.items[0]).toMatchObject({
 		action: "CONFLICT",

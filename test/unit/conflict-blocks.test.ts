@@ -15,14 +15,14 @@ const conflict: ConflictData = {
 			type: "conflict",
 			local: "workspace one\n",
 			base: "base one\n",
-			remote: "profile one\n",
+			remote: "project one\n",
 		},
 		{ type: "text", text: "context\n" },
 		{
 			type: "conflict",
 			local: "",
 			base: "base two\n",
-			remote: "profile two\n",
+			remote: "project two\n",
 		},
 		{ type: "text", text: "tail without newline" },
 	],
@@ -45,7 +45,7 @@ it("finds the highlighted blocks and preserves surrounding text and line endings
 		secondEdit.text +
 		first.slice(secondEdit.end);
 	expect(second).toBe(
-		"unchanged\r\n\r\nprofile one\r\ncontext\r\ntail without newline",
+		"unchanged\r\n\r\nproject one\r\ncontext\r\ntail without newline",
 	);
 	expect(conflictBlocks(second)).toEqual([]);
 });

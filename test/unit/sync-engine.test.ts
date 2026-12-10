@@ -6,7 +6,7 @@ import { contentHash } from "../../src/core/hash";
 import { StateStore } from "../../src/core/state";
 import { SyncEngine } from "../../src/core/sync-engine";
 import { snapshot } from "../../src/core/sync-snapshot";
-import type { PlanItem, Project } from "../../src/core/types";
+import type { PlanItem, WorkspaceLink } from "../../src/core/types";
 import { PrivateRepo } from "../../src/git/private-repo";
 import { tempDir } from "../helpers/temp";
 
@@ -24,10 +24,10 @@ it.each([
 		await Promise.all([mkdir(root), mkdir(storage)]);
 		const state = new StateStore(storage);
 		const workspaceUri = pathToFileURL(root).href;
-		const project: Project = {
-			id: state.projectIdFor(workspaceUri),
+		const project: WorkspaceLink = {
+			workspaceId: state.workspaceIdFor(workspaceUri),
 			workspaceUri,
-			profileId: "main",
+			projectId: "main",
 			linkedAt: new Date().toISOString(),
 		};
 		const repo = new PrivateRepo(join(dir, "repo"), "main");

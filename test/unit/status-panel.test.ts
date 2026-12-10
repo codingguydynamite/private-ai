@@ -31,9 +31,9 @@ it("distinguishes managed changes from project-owned and excluded files", () => 
 		remote: "https://example.com/team/rules.git",
 		branch: "main",
 		project: {
-			id: "p",
+			workspaceId: "p",
 			workspaceUri: "file:///project",
-			profileId: "typescript-team",
+			projectId: "typescript-team",
 			linkedAt: "",
 		},
 		plan: {

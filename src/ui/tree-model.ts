@@ -1,13 +1,13 @@
 import { win32 } from "node:path";
 import { validateDestPath } from "../core/paths";
 import type { SnapshotSkipReason } from "../core/sync-snapshot";
-import type { Action, Project, SyncPlan } from "../core/types";
+import type { Action, SyncPlan, WorkspaceLink } from "../core/types";
 
 type Command =
 	| "configureMcp"
 	| "connectRepository"
 	| "disconnectRepository"
-	| "createProfile"
+	| "createProject"
 	| "linkProject"
 	| "unlinkProject"
 	| "sync"
@@ -39,7 +39,7 @@ export interface TreeModel {
 interface TreeInput {
 	connected: boolean;
 	remote: string;
-	project?: Project;
+	project?: WorkspaceLink;
 	lastSync?: string;
 	plan?: SyncPlan;
 	clientOwned?: ReadonlySet<string>;
@@ -97,7 +97,7 @@ function actions(input: PanelInput): TreeNode[] {
 	const refresh = action("Refresh", "refresh");
 	if (!input.connected) return [refresh];
 
-	const nodes = [action("Create Profile", "createProfile")];
+	const nodes = [action("Create Project", "createProject")];
 	if (input.project) {
 		nodes.push(
 			{ ...action("Sync", "sync"), arguments: [input.project.workspaceUri] },
@@ -161,13 +161,13 @@ function repositoryNode(input: PanelInput): TreeNode {
 }
 
 function projectNode(input: PanelInput): TreeNode {
-	const profile = input.project?.profileId;
+	const projectId = input.project?.projectId;
 	const project: TreeNode = {
 		label: "Project",
-		description: profile ?? "No profile linked",
+		description: projectId ?? "No project linked",
 		icon: "folder",
 		expanded: true,
-		children: profile
+		children: projectId
 			? [{ label: "Last sync", description: input.lastSync ?? "Never" }]
 			: undefined,
 	};
@@ -175,14 +175,14 @@ function projectNode(input: PanelInput): TreeNode {
 		project.label = "Link Project";
 		project.command = "privateAiConfig.linkProject";
 		project.tooltip =
-			"Choose the configuration profile for this workspace folder.";
+			"Choose the Private AI project to sync with this workspace folder.";
 	}
 	return project;
 }
 
 function statusText(input: TreeInput) {
-	const profile = input.project?.profileId;
-	if (!input.connected || !profile) return;
+	const projectId = input.project?.projectId;
+	if (!input.connected || !projectId) return;
 	const pending = input.plan?.items.filter(
 		({ dest, action }) =>
 			action !== "NONE" &&
@@ -190,7 +190,7 @@ function statusText(input: TreeInput) {
 			!input.clientOwned?.has(dest),
 	).length;
 	return (
-		profile +
+		projectId +
 		" · " +
 		(pending === undefined
 			? "status unavailable"
@@ -212,7 +212,7 @@ const skipLabels: Record<SnapshotSkipReason, string> = {
 	"depth-limit": "Folder depth limit",
 	"file-limit": "Scan file limit",
 	"too-large": "File exceeds 1 MB",
-	"profile-path": "Unsupported path in profile",
+	"project-path": "Unsupported path in project",
 };
 
 function filesNode(input: PanelInput): TreeNode {

@@ -6,13 +6,13 @@ import { removeIfExists } from "../core/fsx";
 import { applyIgnore } from "../core/ignore";
 import {
 	Blocked,
-	createProfileAndPush,
+	createProjectAndPush,
 	linkProject,
 	unlinkProject,
 	withLock,
-} from "../core/profile-ops";
-import { listProfiles } from "../core/profiles";
+} from "../core/project-ops";
 import { saveConnection } from "../core/project-storage";
+import { listProjects } from "../core/projects";
 import type { BlockReason } from "../core/types";
 import { accessPath } from "../mcp/access";
 import { connectRepository } from "./connect-repository";
@@ -26,7 +26,7 @@ export const handledCommands = [
 	"configureMcp",
 	"connectRepository",
 	"disconnectRepository",
-	"createProfile",
+	"createProject",
 	"linkProject",
 	"unlinkProject",
 	"sync",
@@ -40,7 +40,7 @@ export async function showBlocked(s: Services, reason: BlockReason) {
 	if (reason === "locked") return;
 	const messages: Record<Exclude<BlockReason, "locked">, string> = {
 		"not-connected": "Connect a private repository to continue.",
-		"not-linked": "Link this workspace folder to a profile to continue.",
+		"not-linked": "Link this workspace folder to a project to continue.",
 		"clone-busy":
 			"Finish the merge or rebase in the private clone to continue.",
 		"clone-wrong-branch":
@@ -133,15 +133,15 @@ export async function command(
 			return withLock(storage, async () => {
 				const reason = await repo.preflight(settings.remote);
 				if (reason) throw new Blocked(reason);
-				const id = state.projectIdFor(s.uri.toString());
+				const id = state.workspaceIdFor(s.uri.toString());
 				await removeIfExists(await accessPath(storage, id));
 				await saveConnection(storage, settings.remote, settings.branch, null);
 				await fs.rm(repo.repoDir, { recursive: true });
 			});
 		}
-		case "createProfile": {
+		case "createProject": {
 			const id = await ui.showInputBox({
-				prompt: "New profile ID",
+				prompt: "New project ID",
 				validateInput: (x) =>
 					/^[a-z0-9][a-z0-9-]{0,62}$/.test(x)
 						? undefined
@@ -149,10 +149,10 @@ export async function command(
 			});
 			if (!id) return;
 			const description = await ui.showInputBox({
-				prompt: "Profile description",
+				prompt: "Project description",
 			});
 			if (description === undefined) return;
-			await createProfileAndPush(
+			await createProjectAndPush(
 				storage,
 				repo,
 				settings.remote,
@@ -165,18 +165,18 @@ export async function command(
 		case "unlinkProject": {
 			const uri = s.uri.toString();
 			if (name === "linkProject") {
-				const profiles = await ui.withProgress(
+				const projects = await ui.withProgress(
 					{
 						location: v.ProgressLocation.Notification,
-						title: "Loading private profiles",
+						title: "Loading private projects",
 					},
 					async () => {
 						if (!(await repo.isCloned())) throw new Blocked("not-connected");
-						return listProfiles(repo.repoDir);
+						return listProjects(repo.repoDir);
 					},
 				);
-				const id = await ui.showQuickPick(profiles, {
-					placeHolder: "Link this workspace folder to a profile",
+				const id = await ui.showQuickPick(projects, {
+					placeHolder: "Link this workspace folder to a project",
 				});
 				if (!id) return;
 				await ui.withProgress(
@@ -193,7 +193,7 @@ export async function command(
 							return v.commands.executeCommand("privateAiConfig.sync", uri);
 					});
 			} else {
-				const p = (await state.listProjects()).find(
+				const p = (await state.listWorkspaceLinks()).find(
 					(p) => p.workspaceUri === uri,
 				);
 				if (!p) throw new Blocked("not-linked");
@@ -224,7 +224,7 @@ export async function command(
 										s.uri.fsPath,
 										settings.ignoreTarget,
 										[],
-										join(storage, "backups", p.id, randomUUID()),
+										join(storage, "backups", p.workspaceId, randomUUID()),
 									);
 								}
 							: undefined,

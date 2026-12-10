@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { isPreviousProfileVersion } from "../git/profile-history";
+import { isPreviousProjectVersion } from "../git/project-history";
 import { contentHash, isBinary, normalizeEol } from "./hash";
 import { isValidJson, mergeText } from "./merge";
 import { resolveInside, validateDestPath } from "./paths";
 import { buildPlan } from "./planner";
-import { listProfileFiles } from "./profiles";
+import { listProjectFiles } from "./projects";
 import {
 	isExcludedName,
 	matchesPattern,
@@ -22,11 +22,10 @@ export interface EngineSettings {
 	patterns: string[];
 	excludes: string[];
 	backupRetention?: number;
-	maxRetries?: number;
 	hasUnsavedChanges?: (dest: string) => boolean;
 }
 export type Tracked = (dest: string) => boolean | Promise<boolean>;
-export type SnapshotSkipReason = WorkspaceSkipReason | "profile-path";
+export type SnapshotSkipReason = WorkspaceSkipReason | "project-path";
 const asText = (bytes: Uint8Array) =>
 	Buffer.from(normalizeEol(bytes)).toString("utf8");
 
@@ -34,7 +33,7 @@ export async function snapshot(
 	root: string,
 	repo: string,
 	baseline: Baseline,
-	profile: string,
+	project: string,
 	settings: EngineSettings,
 	isTracked: Tracked,
 	state: StateStore,
@@ -45,13 +44,13 @@ export async function snapshot(
 		skipped.add(dest);
 		skipReasons.set(dest, reason);
 	};
-	const profileFiles = await listProfileFiles(repo, profile, (dest) =>
-		skip(dest, "profile-path"),
+	const projectFiles = await listProjectFiles(repo, project, (dest) =>
+		skip(dest, "project-path"),
 	);
 	const extraDests = [
 		...new Set([
 			...Object.keys(baseline.files),
-			...profileFiles.map((f) => f.dest),
+			...projectFiles.map((f) => f.dest),
 		]),
 	];
 	const scan = await scanWorkspace(root, {
@@ -83,7 +82,7 @@ export async function snapshot(
 		string,
 		{ hash: string; binary: boolean; origin: string; bytes: Uint8Array }
 	>();
-	for (const f of profileFiles) {
+	for (const f of projectFiles) {
 		if (skipped.has(f.dest)) continue;
 		const bytes = await readFile(await resolveInside(repo, f.repoPath));
 		if (bytes.length > 1024 * 1024) {
@@ -114,7 +113,7 @@ export async function snapshot(
 		baseline: { ...baseline, files },
 		local: scan.files,
 		remote,
-		linkedProfile: profile,
+		linkedProject: project,
 		baseBinary,
 	});
 	const conflicts: ConflictData[] = [],
@@ -168,8 +167,8 @@ export async function snapshot(
 				!isBinary(local) &&
 				!isBinary(right)
 			) {
-				const repoPath = `profiles/${profile}/files/${dest}`;
-				if (await isPreviousProfileVersion(repo, repoPath, local, right)) {
+				const repoPath = `projects/${project}/files/${dest}`;
+				if (await isPreviousProjectVersion(repo, repoPath, local, right)) {
 					item.action = "UPDATE_WORKSPACE";
 					item.base = item.local;
 					item.needsDecision = false;

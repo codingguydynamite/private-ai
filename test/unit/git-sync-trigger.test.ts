@@ -4,7 +4,7 @@ import { type GitHead, gitSyncTrigger } from "../../src/ui/git-sync-trigger";
 const main: GitHead = { branch: "main", commit: "one" };
 
 it("checks on a new commit on the same branch", () => {
-	expect(gitSyncTrigger(main, { ...main, commit: "two" })).toBe("check");
+	expect(gitSyncTrigger(main, { ...main, commit: "two" })).toBe("pull");
 	expect(gitSyncTrigger(main, { ...main })).toBeUndefined();
 	expect(gitSyncTrigger(undefined, main)).toBeUndefined();
 });
@@ -17,8 +17,8 @@ it("checks after a push with unchanged HEAD and ignores a fetch of incoming comm
 		ahead: 0,
 		upstream: { ...upstream, commit: main.commit },
 	};
-	expect(gitSyncTrigger(ahead, pushed)).toBe("check");
-	expect(gitSyncTrigger(main, pushed)).toBe("check");
+	expect(gitSyncTrigger(ahead, pushed)).toBe("sync");
+	expect(gitSyncTrigger(main, pushed)).toBe("sync");
 	expect(
 		gitSyncTrigger(pushed, {
 			...pushed,
@@ -33,5 +33,5 @@ it("refreshes status for a switch, detached head or initial checkout", () => {
 		"refresh",
 	);
 	expect(gitSyncTrigger(main, { commit: "two" })).toBe("refresh");
-	expect(gitSyncTrigger({ branch: "main" }, main)).toBe("check");
+	expect(gitSyncTrigger({ branch: "main" }, main)).toBe("pull");
 });

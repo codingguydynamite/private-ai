@@ -5,7 +5,7 @@ import { contentHash, isBinary, normalizeEol } from "./hash";
 import { resolveInside } from "./paths";
 import type { StateStore } from "./state";
 import type { Tracked } from "./sync-snapshot";
-import type { Project, SyncResult } from "./types";
+import type { SyncResult, WorkspaceLink } from "./types";
 
 export interface PublishChoice {
 	hash?: string;
@@ -13,7 +13,7 @@ export interface PublishChoice {
 export async function publish(
 	repo: PrivateRepo,
 	state: StateStore,
-	project: Project,
+	project: WorkspaceLink,
 	tip: string,
 	choices: Map<string, PublishChoice>,
 	skipped: Set<string>,
@@ -21,7 +21,7 @@ export async function publish(
 	workspaceRoot?: string,
 	isCurrent?: () => boolean,
 ): Promise<SyncResult | "retry" | "empty"> {
-	const baseline = await state.readBaseline(project.id),
+	const baseline = await state.readBaseline(project.workspaceId),
 		root = workspaceRoot ?? fileURLToPath(project.workspaceUri);
 	const writes = [];
 	for (const [dest, choice] of choices) {
@@ -36,7 +36,7 @@ export async function publish(
 			(await isTracked(dest))
 		)
 			throw new Error("Workspace changed after review");
-		const repoPath = `profiles/${project.profileId}/files/${dest}`;
+		const repoPath = `projects/${project.projectId}/files/${dest}`;
 		const target = await resolveInside(repo.repoDir, repoPath);
 		writes.push({
 			dest,
@@ -58,7 +58,7 @@ export async function publish(
 	const fileLabel = writes.length === 1 ? "file" : "files";
 	const commit = await repo.commitPaths(
 		writes.map((w) => w.repoPath),
-		`sync ${project.profileId} (${writes.length} ${fileLabel})`,
+		`sync ${project.projectId} (${writes.length} ${fileLabel})`,
 	);
 	if (!commit) return "empty";
 	if (isCurrent?.() === false) {
@@ -92,7 +92,7 @@ export async function publish(
 			Object.defineProperty(baseline.files, w.dest, {
 				value: {
 					hash: await state.putBlob(w.bytes),
-					origin: project.profileId,
+					origin: project.projectId,
 				},
 				enumerable: true,
 				writable: true,

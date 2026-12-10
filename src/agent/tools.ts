@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ConflictData, Decision, SyncPlan } from "../core/types";
+import type { ConflictData, SyncPlan } from "../core/types";
 import { agentChoices, prepareDecisions, syncPlanId } from "./sync-plan";
 
 const planId = z.string().regex(/^[a-f0-9]{64}$/);
@@ -28,7 +28,7 @@ export const applyInput = z.strictObject({
 export function describePlan(
 	scope: string,
 	root: string,
-	profile: string,
+	project: string,
 	branch: string,
 	plan: SyncPlan,
 	conflicts: ConflictData[],
@@ -42,7 +42,7 @@ export function describePlan(
 			? "ready"
 			: "up-to-date",
 		workspace: root,
-		profile,
+		project,
 		branch,
 		planId: syncPlanId(scope, plan),
 		massDeletion: plan.massDeletion,
@@ -59,21 +59,6 @@ export function describePlan(
 				colleagueVersionExists: item.remote !== undefined,
 			})),
 	};
-}
-
-export function needsApproval(plan: SyncPlan, decisions: Decision[]): boolean {
-	const choices = new Map(decisions.map((d) => [d.dest, d.choice]));
-	return (
-		plan.massDeletion ||
-		decisions.some((d) => d.choice === "skip") ||
-		plan.items.some(
-			(i) =>
-				i.action !== "NONE" &&
-				(i.warnings.length > 0 ||
-					i.action.startsWith("DELETE_") ||
-					(i.action === "CONFLICT" && choices.get(i.dest) !== "merged")),
-		)
-	);
 }
 
 export function reviewAgentPlan(
@@ -101,10 +86,6 @@ export function reviewAgentPlan(
 		return { status: "conflicts-pending" as const, conflicts: pending };
 	return {
 		status: "ready" as const,
-		changes,
-		changeCount,
 		decisions,
-		partial: pending.length > 0,
-		requiresApproval: needsApproval(plan, decisions),
 	};
 }

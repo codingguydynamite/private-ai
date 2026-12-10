@@ -2,31 +2,26 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PrivateRepo } from "../git/private-repo";
-import { applyToWorkspace, type WorkspaceOp } from "./apply";
+import { applyToWorkspace } from "./apply";
 import { pruneBackups } from "./backup";
 import { readIfExists } from "./fsx";
-import { contentHash, isBinary, normalizeEol } from "./hash";
+import { contentHash } from "./hash";
 import { acquireLock } from "./lock";
 import { resolveInside } from "./paths";
 import type { StateStore } from "./state";
 import { type PublishChoice, publish } from "./sync-publish";
 import { type EngineSettings, snapshot, type Tracked } from "./sync-snapshot";
+import { prepareWorkspaceOps, savePullBaseline } from "./sync-workspace";
 import type {
 	Action,
-	Baseline,
-	Decision,
-	Project,
 	SyncPlan,
 	SyncResult,
 	SyncUi,
+	WorkspaceLink,
 } from "./types";
 
-type PullSnapshot = Awaited<ReturnType<typeof snapshot>> & {
-	root: string;
-	baseline: Baseline;
-};
-
 interface GitChangeCheck {
+	mode?: "pull" | "sync";
 	onPlan: (plan: SyncPlan) => void;
 	canApply: (plan: SyncPlan) => Promise<boolean>;
 	isCurrent?: () => boolean;
@@ -71,14 +66,14 @@ export class SyncEngine {
 		private scanTracked?: () => Promise<Set<string>>,
 	) {}
 	sync(
-		project: Project,
+		project: WorkspaceLink,
 		mode: "pull" | "sync",
 		options?: { reviewEveryRound: boolean },
 	): Promise<SyncResult> {
 		return this.run(project, mode, undefined, options?.reviewEveryRound);
 	}
 
-	inspect(project: Project) {
+	inspect(project: WorkspaceLink) {
 		return this.withReadyRepo(project, async () => {
 			const tip = await this.repo.fetchAndFastForward(true);
 			if (typeof tip !== "string") return tip;
@@ -99,17 +94,17 @@ export class SyncEngine {
 	}
 
 	checkAfterGitChange(
-		project: Project,
+		project: WorkspaceLink,
 		options: GitChangeCheck,
 	): Promise<SyncResult> {
-		return this.run(project, "sync", options);
+		return this.run(project, options.mode ?? "sync", options);
 	}
 
 	private async withReadyRepo<T>(
-		project: Project,
+		project: WorkspaceLink,
 		work: () => Promise<T>,
 	): Promise<T | BlockedSync> {
-		if (this.state.projectIdFor(project.workspaceUri) !== project.id)
+		if (this.state.workspaceIdFor(project.workspaceUri) !== project.workspaceId)
 			throw new Error("Project identity mismatch");
 		const lock = await acquireLock(this.settings.storage);
 		if (!lock) return { status: "blocked", reason: "locked" };
@@ -123,7 +118,7 @@ export class SyncEngine {
 	}
 
 	private run(
-		project: Project,
+		project: WorkspaceLink,
 		mode: "pull" | "sync",
 		check?: GitChangeCheck,
 		reviewEveryRound = false,
@@ -131,7 +126,7 @@ export class SyncEngine {
 		return this.withReadyRepo<SyncResult>(project, async () => {
 			const skipped = new Set<string>();
 			let workspaceChanged = false;
-			for (let round = 0; round < (this.settings.maxRetries ?? 3); round++) {
+			for (let round = 0; round < 3; round++) {
 				const tip = await this.repo.fetchAndFastForward(round === 0);
 				if (typeof tip !== "string") return tip;
 				const choices = new Map<string, PublishChoice>();
@@ -174,13 +169,15 @@ export class SyncEngine {
 	}
 
 	private async readSnapshot(
-		project: Project,
+		project: WorkspaceLink,
 		skipped: Set<string>,
 		readOnly = false,
 	) {
 		const root =
 			this.settings.workspaceRoot ?? fileURLToPath(project.workspaceUri);
-		const baseline = await this.state.readBaseline(project.id, { readOnly });
+		const baseline = await this.state.readBaseline(project.workspaceId, {
+			readOnly,
+		});
 		const tracked = await this.scanTracked?.();
 		return {
 			root,
@@ -189,7 +186,7 @@ export class SyncEngine {
 				root,
 				this.repo.repoDir,
 				baseline,
-				project.profileId,
+				project.projectId,
 				this.settings,
 				tracked ? (dest) => tracked.has(dest) : this.isTracked,
 				this.state,
@@ -199,7 +196,7 @@ export class SyncEngine {
 	}
 
 	private async pull(
-		project: Project,
+		project: WorkspaceLink,
 		tip: string,
 		skipped: Set<string>,
 		first: boolean,
@@ -228,14 +225,19 @@ export class SyncEngine {
 				(changed && (first || plan.items.some((i) => i.needsDecision))));
 		const decisions = review ? await this.ui.review(plan, conflicts) : [];
 		if (!decisions) return { status: "cancelled", skipped: [...skipped] };
-		const ops = await this.prepareWorkspaceOps(
+		const ops = await prepareWorkspaceOps(
 			currentSnapshot,
 			decisions,
 			skipped,
 			publishChoices,
-			!check,
+			this.isTracked,
+			check ? undefined : (dest) => this.assertSaved(dest),
 		);
-		const projectBackupDir = join(this.settings.storage, "backups", project.id);
+		const projectBackupDir = join(
+			this.settings.storage,
+			"backups",
+			project.workspaceId,
+		);
 		const expected = new Map(plan.items.map((item) => [item.dest, item.local]));
 		const result = await applyToWorkspace(root, ops, {
 			projectBackupDir,
@@ -264,10 +266,11 @@ export class SyncEngine {
 					result.applied.join(", "),
 			);
 		}
-		await this.savePullBaseline(
+		await savePullBaseline(
+			this.state,
 			currentSnapshot,
 			skipped,
-			project.profileId,
+			project.projectId,
 			tip,
 		);
 		await pruneBackups(projectBackupDir, this.settings.backupRetention ?? 10);
@@ -276,86 +279,6 @@ export class SyncEngine {
 			commit: tip,
 			skipped: [...skipped],
 		};
-	}
-
-	private async prepareWorkspaceOps(
-		{ root, plan, remote, merged }: PullSnapshot,
-		decisions: Decision[],
-		skipped: Set<string>,
-		publishChoices: Map<string, PublishChoice>,
-		checkSaved: boolean,
-	) {
-		const choices = new Map(decisions.map((d) => [d.dest, d]));
-		const ops: WorkspaceOp[] = [];
-		for (const item of plan.items) {
-			const { dest, action } = item;
-			const decision = choices.get(dest);
-			if (item.needsDecision && !decision)
-				throw new Error("Missing review decision");
-			if (decision?.choice === "skip") {
-				skipped.add(dest);
-				continue;
-			}
-			if (checkSaved) this.assertSaved(dest);
-			const choice =
-				decision?.choice ??
-				(action === "MERGED"
-					? "merged"
-					: action.endsWith("_WORKSPACE")
-						? "theirs"
-						: "mine");
-			if (choice === "mine") {
-				publishChoices.set(dest, { hash: item.local });
-				continue;
-			}
-			const bytes =
-				choice === "theirs"
-					? remote.get(dest)?.bytes
-					: (decision?.mergedContent ?? merged.get(dest));
-			if (choice === "merged" && !bytes)
-				throw new Error("Missing resolved content");
-			publishChoices.set(dest, { hash: bytes && contentHash(bytes) });
-			if (bytes === undefined && item.local === undefined) continue;
-			const current = await readIfExists(await resolveInside(root, dest));
-			if (
-				(current && contentHash(current)) !== item.local ||
-				(await this.isTracked(dest))
-			)
-				throw new Error("Workspace changed during review");
-			ops.push(
-				bytes === undefined ? { dest, delete: true } : { dest, write: bytes },
-			);
-		}
-		return ops;
-	}
-
-	private async savePullBaseline(
-		{ baseline, remote }: PullSnapshot,
-		skipped: ReadonlySet<string>,
-		profileId: string,
-		tip: string,
-	) {
-		const files = Object.fromEntries(
-			Object.entries(baseline.files).filter(([dest]) => skipped.has(dest)),
-		);
-		for (const [dest, file] of remote) {
-			if (skipped.has(dest)) continue;
-			const hash = await this.state.putBlob(
-				isBinary(file.bytes) ? file.bytes : normalizeEol(file.bytes),
-			);
-			Object.defineProperty(files, dest, {
-				value: { hash, origin: file.origin },
-				enumerable: true,
-				configurable: true,
-				writable: true,
-			});
-		}
-		await this.state.writeBaseline({
-			...baseline,
-			profileId: profileId,
-			baseCommit: tip,
-			files,
-		});
 	}
 
 	private assertSaved(dest: string): void {

@@ -105,34 +105,47 @@ export async function acquireLock(
 	const lockDir = path.join(rootDir, "lock");
 	const ownerPath = path.join(lockDir, "owner.json");
 
-	await fsp.mkdir(lockDir, { recursive: true });
+	await fsp.mkdir(rootDir, { recursive: true });
 	const token = randomUUID();
-	const candidate = path.join(lockDir, token);
-	// Publish a complete owner record in one exclusive filesystem operation.
-	await writeOwn(candidate, token);
+	const candidate = await fsp.mkdtemp(path.join(rootDir, ".lock-"));
+	const record = path.join(candidate, "owner.json");
+	// Rename a populated directory so contenders can only observe complete records.
 	async function claim() {
 		try {
-			await fsp.link(candidate, ownerPath);
+			await fsp.rmdir(lockDir);
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST")
+				throw error;
+		}
+		try {
+			await fsp.rename(candidate, lockDir);
 			return makeHandle(ownerPath, token);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+			const code = (error as NodeJS.ErrnoException).code;
+			if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes(code ?? ""))
+				throw error;
+			if (!(await fsp.stat(lockDir).catch(() => undefined))?.isDirectory())
+				throw error;
 		}
 	}
 	try {
+		await writeOwn(record, token);
 		const acquired = await claim();
 		if (acquired) return acquired;
 		const owner = await readOwner(ownerPath);
 		if (owner && isLive(owner, Date.now())) return;
-		if (!owner && !(await readIfExists(ownerPath))) return claim();
-		// Only one contender may retire this specific stale owner.
+		if (!owner && !(await readIfExists(ownerPath))) return await claim();
 		const recovery = path.join(
 			lockDir,
 			`recover-${owner?.token ?? owner?.pid ?? "invalid"}`,
 		);
 		try {
-			await fsp.link(candidate, recovery);
+			await fsp.mkdir(recovery);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code === "EEXIST") return;
+			if ((error as NodeJS.ErrnoException).code === "ENOENT")
+				return await claim();
 			throw error;
 		}
 		try {
@@ -140,11 +153,14 @@ export async function acquireLock(
 			if (current && isLive(current, Date.now())) return;
 			if (JSON.stringify(current) !== JSON.stringify(owner)) return;
 			await removeIfExists(ownerPath);
-			return await claim();
 		} finally {
-			await removeIfExists(recovery);
+			await fsp.rmdir(recovery);
 		}
+		return await claim();
 	} finally {
-		await removeIfExists(candidate);
+		await removeIfExists(record);
+		await fsp.rmdir(candidate).catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== "ENOENT") throw error;
+		});
 	}
 }

@@ -4,10 +4,10 @@ import { pathToFileURL } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExtensionContext, InputBoxOptions } from "vscode";
 import {
-	createProfileAndPush,
+	createProjectAndPush,
 	linkProject,
 	unlinkProject,
-} from "../../src/core/profile-ops";
+} from "../../src/core/project-ops";
 import { StateStore } from "../../src/core/state";
 import { SyncEngine } from "../../src/core/sync-engine";
 import { runGit } from "../../src/git/git";
@@ -112,7 +112,7 @@ it("connects an empty repository with a partial Git identity and publishes the p
 	);
 	expect(ui.update).not.toHaveBeenCalled();
 
-	await createProfileAndPush(
+	await createProjectAndPush(
 		storage,
 		repo,
 		remote,
@@ -129,9 +129,9 @@ it("connects an empty repository with a partial Git identity and publishes the p
 		"project",
 		remote,
 	);
-	expect(linked.profileId).toBe("project");
+	expect(linked.projectId).toBe("project");
 	expect(
-		await git(["show", `${branch}:profiles/project/profile.json`], bare),
+		await git(["show", `${branch}:projects/project/project.json`], bare),
 	).toContain("Team instructions");
 	expect(await readFile(join(repo.repoDir, "private-ai.json"), "utf8")).toBe(
 		'{"version": 1}\n',
@@ -148,12 +148,12 @@ it("connects an empty repository with a partial Git identity and publishes the p
 	);
 	expect(await engine.sync(linked, "sync")).toMatchObject({ status: "synced" });
 	expect(
-		await git(["show", `${branch}:profiles/project/files/${dest}`], bare),
+		await git(["show", `${branch}:projects/project/files/${dest}`], bare),
 	).toBe("Team instructions");
 	expect(await git(["log", "--reverse", "--format=%s", branch], bare)).toBe(
 		[
 			"pai: initialize repository",
-			"pai: create profile project",
+			"pai: create project project",
 			"pai: sync project (1 file)",
 		].join("\n"),
 	);
@@ -195,8 +195,8 @@ it.each([
 		const { root, storage, bare, remote, branch, repo, state, services } =
 			await emptyRepository();
 		await connectRepository(services);
-		const profile = "project";
-		await createProfileAndPush(storage, repo, remote, profile, "");
+		const projectId = "project";
+		await createProjectAndPush(storage, repo, remote, projectId, "");
 		const workspace = join(root, "workspace");
 		await mkdir(workspace);
 		const workspaceUri = pathToFileURL(workspace).href;
@@ -205,11 +205,11 @@ it.each([
 			state,
 			repo,
 			workspaceUri,
-			profile,
+			projectId,
 			remote,
 		);
 		const dest = "AGENTS.md";
-		const repoPath = `profiles/${profile}/files/${dest}`;
+		const repoPath = `projects/${projectId}/files/${dest}`;
 		const localFile = join(workspace, dest);
 		const engine = new SyncEngine(
 			state,
@@ -226,7 +226,7 @@ it.each([
 		await unlinkProject(storage, state, linked, {
 			source: async () => ({ remote, branch }),
 		});
-		expect(await state.listProjects()).toEqual([]);
+		expect(await state.listWorkspaceLinks()).toEqual([]);
 		await writeFile(
 			localFile,
 			"Original heading\n\nTeam instructions\nAdd tests.\n",
@@ -248,7 +248,7 @@ it.each([
 			state,
 			repo,
 			workspaceUri,
-			profile,
+			projectId,
 			remote,
 		);
 		const inspection = await engine.inspect(relinked);

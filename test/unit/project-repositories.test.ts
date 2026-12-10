@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExtensionContext, InputBoxOptions } from "vscode";
 import { atomicWrite } from "../../src/core/fsx";
-import { createProfileAndPush, linkProject } from "../../src/core/profile-ops";
+import { createProjectAndPush, linkProject } from "../../src/core/project-ops";
 import { runGit } from "../../src/git/git";
 import { accessPath, loadAccess } from "../../src/mcp/access";
 import { runTool } from "../../src/mcp/run-tool";
@@ -52,7 +52,7 @@ async function git(args: string[], cwd: string): Promise<string> {
 	return result.stdout.trim();
 }
 
-it("syncs identical profiles independently through two folder connections", async () => {
+it("syncs identical projects independently through two folder connections", async () => {
 	const root = await tempDir();
 	vi.stubEnv("GIT_CONFIG_GLOBAL", join(root, "gitconfig"));
 	vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
@@ -87,7 +87,7 @@ it("syncs identical profiles independently through two folder connections", asyn
 		await connectRepository(fresh);
 		const s = await projectServices(ctx, uri);
 		expect(s.settings.remote).toBe(url);
-		await createProfileAndPush(s.storage, s.repo, url, "default", "");
+		await createProjectAndPush(s.storage, s.repo, url, "default", "");
 		const project = await linkProject(
 			s.storage,
 			s.state,
@@ -107,7 +107,7 @@ it("syncs identical profiles independently through two folder connections", asyn
 					.sync(project, "sync"),
 			).toMatchObject({ status: "synced" });
 			expect(
-				await git(["show", "main:profiles/default/files/AGENTS.md"], target),
+				await git(["show", "main:projects/default/files/AGENTS.md"], target),
 			).toBe(name);
 			expect(await readFile(join(rootPath, "AGENTS.md"), "utf8")).toBe(
 				`${name}\n`,
@@ -117,36 +117,39 @@ it("syncs identical profiles independently through two folder connections", asyn
 	const [a, b] = projects;
 	for (const { s, project, rootPath } of projects) {
 		await atomicWrite(
-			await accessPath(s.storage, project.id),
+			await accessPath(s.storage, project.workspaceId),
 			JSON.stringify({
 				connectionId: s.settings.connectionId,
-				projectId: project.id,
+				workspaceId: project.workspaceId,
 				linkedAt: project.linkedAt,
-				profile: project.profileId,
+				projectId: project.projectId,
 				root: rootPath,
 				settings: s.settings,
 			}),
 		);
-		expect((await loadAccess(s.storage, project.id)).project.id).toBe(
-			project.id,
-		);
+		expect(
+			(await loadAccess(s.storage, project.workspaceId)).project.workspaceId,
+		).toBe(project.workspaceId);
 	}
 	ui.warn.mockResolvedValue("Disconnect");
 	await command("disconnectRepository", a.s);
-	await expect(loadAccess(a.s.storage, a.project.id)).rejects.toThrow();
+	await expect(
+		loadAccess(a.s.storage, a.project.workspaceId),
+	).rejects.toThrow();
 	expect(await a.s.repo.isCloned()).toBe(false);
 	expect(await readFile(join(a.rootPath, "AGENTS.md"), "utf8")).toBe(
 		"backend\n",
 	);
 	const reopened = await projectServices(ctx, b.uri);
-	expect((await loadAccess(reopened.storage, b.project.id)).project.id).toBe(
-		b.project.id,
-	);
+	expect(
+		(await loadAccess(reopened.storage, b.project.workspaceId)).project
+			.workspaceId,
+	).toBe(b.project.workspaceId);
 	await writeFile(join(b.rootPath, "AGENTS.md"), "updated frontend\n");
 	expect(
 		await runTool(
 			reopened.storage,
-			b.project.id,
+			b.project.workspaceId,
 			"planSync",
 			{},
 			{ connectionId: b.s.settings.connectionId ?? undefined },
@@ -161,6 +164,6 @@ it("syncs identical profiles independently through two folder connections", asyn
 			.sync(b.project, "sync"),
 	).toMatchObject({ status: "synced" });
 	expect(
-		await git(["show", "main:profiles/default/files/AGENTS.md"], b.target),
+		await git(["show", "main:projects/default/files/AGENTS.md"], b.target),
 	).toBe("updated frontend");
 }, 40000);

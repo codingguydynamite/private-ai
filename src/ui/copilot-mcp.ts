@@ -67,7 +67,7 @@ export function installCopilotMcp(
 					return [];
 				const definitions = await Promise.all(
 					folders.map(async (folder) => {
-						const id = state.projectIdFor(folder.uri.toString());
+						const id = state.workspaceIdFor(folder.uri.toString());
 						const storage = await projectStorage(
 							globalStorage,
 							folder.uri.toString(),

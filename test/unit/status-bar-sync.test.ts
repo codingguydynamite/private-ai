@@ -97,14 +97,14 @@ vi.mock("../../src/ui/services", async (importOriginal) => ({
 			checkedOutBranch: mocks.checkedOutBranch,
 		},
 		state: {
-			listProjects: async () => [
+			listWorkspaceLinks: async () => [
 				{
-					id: "team",
-					profileId: "team",
+					workspaceId: "team",
+					projectId: "team",
 					workspaceUri: mocks.active.uri.toString(),
 				},
 			],
-			projectIdFor: () => "team",
+			workspaceIdFor: () => "team",
 		},
 	}),
 }));

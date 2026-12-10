@@ -45,7 +45,11 @@ vi.mock("../../src/core/sync-snapshot", () => ({ snapshot: mocks.snapshot }));
 
 function fixture(connected: boolean) {
 	const workspaceUri = "file:///workspace";
-	const project = { id: "project", profileId: "example", workspaceUri };
+	const project = {
+		workspaceId: "project",
+		projectId: "example",
+		workspaceUri,
+	};
 	mocks.folder.mockResolvedValue({
 		uri: { toString: () => workspaceUri, fsPath: "/workspace" },
 	});
@@ -61,8 +65,8 @@ function fixture(connected: boolean) {
 		},
 		engine: vi.fn(),
 		state: {
-			listProjects: vi.fn().mockResolvedValue([project]),
-			projectIdFor: vi.fn().mockReturnValue(project.id),
+			listWorkspaceLinks: vi.fn().mockResolvedValue([project]),
+			workspaceIdFor: vi.fn().mockReturnValue(project.workspaceId),
 			readBaseline: vi.fn().mockResolvedValue({ files: {} }),
 		},
 	};
@@ -85,10 +89,15 @@ it("runs the status preview with progress and read-only state without sync or pr
 	expect(services.repo.isConnectedTo).toHaveBeenCalledWith(
 		services.settings.remote,
 	);
-	expect(services.state.listProjects).toHaveBeenCalledWith({ readOnly: true });
-	expect(services.state.readBaseline).toHaveBeenCalledWith(project.id, {
+	expect(services.state.listWorkspaceLinks).toHaveBeenCalledWith({
 		readOnly: true,
 	});
+	expect(services.state.readBaseline).toHaveBeenCalledWith(
+		project.workspaceId,
+		{
+			readOnly: true,
+		},
+	);
 	expect(mocks.review).toHaveBeenCalledWith(plan, [], true);
 	expect(services.repo.preflight).not.toHaveBeenCalled();
 	expect(services.engine).not.toHaveBeenCalled();
@@ -101,7 +110,7 @@ it("reports a missing connection without building a status preview", async () =>
 		"Connect a private repository to continue.",
 		"Connect",
 	);
-	expect(services.state.listProjects).not.toHaveBeenCalled();
+	expect(services.state.listWorkspaceLinks).not.toHaveBeenCalled();
 	expect(mocks.snapshot).not.toHaveBeenCalled();
 	expect(mocks.showErrorMessage).not.toHaveBeenCalled();
 });

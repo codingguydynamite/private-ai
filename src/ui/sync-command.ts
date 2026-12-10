@@ -8,10 +8,10 @@ import {
 	workspacePrefix,
 } from "../core/ignore";
 import { validateDestPath } from "../core/paths";
-import { Blocked, withLock } from "../core/profile-ops";
+import { Blocked, withLock } from "../core/project-ops";
 import { UnsavedWorkspaceFile } from "../core/sync-engine";
 import { snapshot } from "../core/sync-snapshot";
-import type { Project, SyncResult } from "../core/types";
+import type { SyncResult, WorkspaceLink } from "../core/types";
 import { ReviewUi } from "./review-ui";
 import {
 	folder,
@@ -20,17 +20,19 @@ import {
 	workspaceFileIsDirty,
 } from "./services";
 import { SyncProgress } from "./sync-progress";
-export async function preview(s: Services, root: string, p: Project) {
-	if (s.state.projectIdFor(p.workspaceUri) !== p.id)
+export async function preview(s: Services, root: string, p: WorkspaceLink) {
+	if (s.state.workspaceIdFor(p.workspaceUri) !== p.workspaceId)
 		throw new Error("Project identity mismatch");
 	const tracked = await listTracked(root),
 		skipped = new Set<string>();
-	const baseline = await s.state.readBaseline(p.id, { readOnly: true });
+	const baseline = await s.state.readBaseline(p.workspaceId, {
+		readOnly: true,
+	});
 	const { plan, conflicts, skipReasons } = await snapshot(
 		root,
 		s.repo.repoDir,
 		baseline,
-		p.profileId,
+		p.projectId,
 		{ ...s.settings, storage: s.storage },
 		(d) => tracked.has(d),
 		s.state,
@@ -42,7 +44,7 @@ export async function preview(s: Services, root: string, p: Project) {
 export async function updateIgnore(
 	s: Services,
 	root: string,
-	project: Project,
+	project: WorkspaceLink,
 	progress: SyncProgress,
 ) {
 	const target = s.settings.ignoreTarget;
@@ -50,7 +52,7 @@ export async function updateIgnore(
 	await withLock(s.storage, async () => {
 		const prefix = await workspacePrefix(root);
 		if (prefix === undefined) {
-			const key = `nonGit.${project.id}`;
+			const key = `nonGit.${project.workspaceId}`;
 			if (!s.ctx.globalState.get(key)) {
 				void v.window.showInformationMessage(
 					"Folder is outside Git. Ignore rules were skipped.",
@@ -88,7 +90,7 @@ export async function updateIgnore(
 			root,
 			target,
 			entries,
-			join(s.storage, "backups", project.id, randomUUID()),
+			join(s.storage, "backups", project.workspaceId, randomUUID()),
 			confirm,
 		);
 	});
@@ -108,9 +110,9 @@ export async function syncCommand(
 	const statusOnly = name === "showStatus";
 	if (statusOnly && !(await s.repo.isConnectedTo(s.settings.remote)))
 		throw new Blocked("not-connected");
-	const project = (await s.state.listProjects({ readOnly: statusOnly })).find(
-		(p) => p.workspaceUri === f.uri.toString(),
-	);
+	const project = (
+		await s.state.listWorkspaceLinks({ readOnly: statusOnly })
+	).find((p) => p.workspaceUri === f.uri.toString());
 	if (!project) throw new Blocked("not-linked");
 	const root = f.uri.fsPath;
 	const ui = new ReviewUi(

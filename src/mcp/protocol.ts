@@ -8,7 +8,7 @@ const tools = {
 	planSync: {
 		schema: z.object({}).strict(),
 		description:
-			"Start here when the user asks to sync their AI files with Private AI. Fetch the linked private profile and return a planId, pending changes, and available choices. Use the same server and planId for readConflict and applySync. Start a new plan if it becomes stale.",
+			"Start here when the user asks to sync their AI files with Private AI. Fetch the linked private project and return a planId, pending changes, and available choices. Use the same server and planId for readConflict and applySync. Start a new plan if it becomes stale.",
 	},
 	readConflict: {
 		schema: readInput,
@@ -18,7 +18,12 @@ const tools = {
 	applySync: {
 		schema: applyInput,
 		description:
-			"Apply a fresh plan after the user asks to sync their AI files and publish eligible changes to the private branch. Provide a decision for every item with choices. For merged text conflicts give replacement strings in hunk order. Ask the user when intent is ambiguous or content is unavailable. For a requested partial sync explicitly skip unresolved conflicts and set allowPartial. If terminal approval is required, ask the user to run the approval command. Report whether changes were pulled, pushed, or left pending.",
+			"Apply a fresh plan only when the user asks to apply changes or sync their AI files and publish eligible changes to the private branch. Provide a decision for every item with choices. For merged text conflicts give replacement strings in hunk order. Ask the user when intent is ambiguous or content is unavailable. For a requested partial sync explicitly skip unresolved conflicts and set allowPartial. Report whether changes were pulled, pushed, or left pending.",
+	},
+	listOutsideSync: {
+		schema: z.strictObject({}),
+		description:
+			"List managed AI files outside Private AI sync because the project Git index tracks them. Omit intentional exclusions and local-only files. Show per-file Git guidance and offer to sync selected files. Listing grants no permission to change Git tracking or rewrite history.",
 	},
 };
 export type ToolName = keyof typeof tools;
@@ -74,7 +79,12 @@ export async function dispatch(raw: unknown, invoke: Invoke) {
 	if (method !== "tools/call") return error(-32601, "Unknown method");
 	const call = z
 		.object({
-			name: z.enum(["planSync", "readConflict", "applySync"]),
+			name: z.enum([
+				"planSync",
+				"readConflict",
+				"applySync",
+				"listOutsideSync",
+			]),
 			arguments: z.unknown().optional(),
 		})
 		.safeParse(params);

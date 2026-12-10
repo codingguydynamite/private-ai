@@ -31,7 +31,7 @@ export function maintainMcpAccess(
 		await installMcpRuntime(ctx);
 		for (const folder of v.workspace.workspaceFolders ?? []) {
 			const { storage, state, settings } = await services(ctx, folder.uri);
-			const id = state.projectIdFor(folder.uri.toString());
+			const id = state.workspaceIdFor(folder.uri.toString());
 			if (
 				settings.connectionId &&
 				(await readIfExists(await accessPath(storage, id)))

@@ -1,9 +1,9 @@
 import * as fs from "node:fs/promises";
 import type { PrivateRepo } from "../git/private-repo";
 import { acquireLock } from "./lock";
-import { readProfile, writeNewProfile } from "./profiles";
+import { readProject, writeNewProject } from "./projects";
 import type { RepositorySource, StateStore } from "./state";
-import type { BlockReason, Project } from "./types";
+import type { BlockReason, WorkspaceLink } from "./types";
 
 export class Blocked extends Error {
 	constructor(readonly reason: BlockReason) {
@@ -23,7 +23,7 @@ export async function withLock<T>(
 		await lock.release();
 	}
 }
-export async function createProfileAndPush(
+export async function createProjectAndPush(
 	storage: string,
 	repo: PrivateRepo,
 	remote: string,
@@ -36,9 +36,9 @@ export async function createProfileAndPush(
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const tip = await repo.fetchAndFastForward(attempt === 0);
 			if (typeof tip !== "string") throw new Blocked(tip.reason);
-			const paths = await writeNewProfile(repo.repoDir, id, description);
-			const commit = await repo.commitPaths(paths, `create profile ${id}`);
-			if (!commit) throw new Error("Profile was not committed");
+			const paths = await writeNewProject(repo.repoDir, id, description);
+			const commit = await repo.commitPaths(paths, `create project ${id}`);
+			if (!commit) throw new Error("Project was not committed");
 			let result: Awaited<ReturnType<PrivateRepo["push"]>>;
 			try {
 				result = await repo.push();
@@ -52,10 +52,10 @@ export async function createProfileAndPush(
 				// A simultaneous receive-pack can report a remote ref lock failure.
 				const latest = await repo.fetchAndFastForward();
 				if (typeof latest !== "string") throw new Blocked(latest.reason);
-				if (latest === tip) throw new Error("Profile push failed");
+				if (latest === tip) throw new Error("Project push failed");
 			}
 		}
-		throw new Error("Remote kept moving during profile creation");
+		throw new Error("Remote kept moving during project creation");
 	});
 }
 export async function linkProject(
@@ -63,20 +63,20 @@ export async function linkProject(
 	state: StateStore,
 	repo: PrivateRepo,
 	workspaceUri: string,
-	profileId: string,
+	projectId: string,
 	remote: string,
 ) {
 	return withLock(storage, async () => {
 		const reason = await repo.preflight(remote);
 		if (reason) throw new Blocked(reason);
-		await readProfile(repo.repoDir, profileId);
-		const id = state.projectIdFor(workspaceUri);
-		if ((await state.listProjects()).some((p) => p.id === id))
-			throw new Error("Unlink this folder before linking another profile");
+		await readProject(repo.repoDir, projectId);
+		const id = state.workspaceIdFor(workspaceUri);
+		if ((await state.listWorkspaceLinks()).some((p) => p.workspaceId === id))
+			throw new Error("Unlink this folder before linking another project");
 		const project = {
-			id,
+			workspaceId: id,
 			workspaceUri,
-			profileId,
+			projectId,
 			linkedAt: new Date().toISOString(),
 		};
 		const previous = await state.readDetachedBaseline(project, {
@@ -89,9 +89,15 @@ export async function linkProject(
 		await state.writeBaseline(
 			canResume
 				? previous
-				: { version: 1, projectId: id, profileId, baseCommit: null, files: {} },
+				: {
+						version: 1,
+						workspaceId: id,
+						projectId,
+						baseCommit: null,
+						files: {},
+					},
 		);
-		await state.saveProject(project);
+		await state.saveWorkspaceLink(project);
 		return project;
 	});
 }
@@ -103,28 +109,28 @@ interface UnlinkOptions {
 export async function unlinkProject(
 	storage: string,
 	state: StateStore,
-	project: Project,
+	project: WorkspaceLink,
 	options: UnlinkOptions,
 ) {
 	await withLock(storage, async () => {
-		if (state.projectIdFor(project.workspaceUri) !== project.id)
+		if (state.workspaceIdFor(project.workspaceUri) !== project.workspaceId)
 			throw new Error("Invalid project identity");
-		const current = (await state.listProjects()).find(
-			(p) => p.id === project.id,
+		const current = (await state.listWorkspaceLinks()).find(
+			(p) => p.workspaceId === project.workspaceId,
 		);
 		if (
 			current?.linkedAt !== project.linkedAt ||
-			current.profileId !== project.profileId ||
+			current.projectId !== project.projectId ||
 			current.workspaceUri !== project.workspaceUri
 		) {
 			throw new Blocked("not-linked");
 		}
-		const baseline = await state.readBaseline(project.id);
-		if (baseline.baseCommit && baseline.profileId === project.profileId) {
+		const baseline = await state.readBaseline(project.workspaceId);
+		if (baseline.baseCommit && baseline.projectId === project.projectId) {
 			const source = await options.source();
 			if (source) await state.saveDetachedBaseline(baseline, source);
 		}
 		await options.cleanup?.();
-		await state.removeProject(project.id);
+		await state.removeWorkspaceLink(project.workspaceId);
 	});
 }

@@ -14,7 +14,7 @@ export function matchesPattern(
 }
 
 export function isExcludedName(name: string): boolean {
-	return /^(?:\.env(?:\..*)?|.*\.(?:pem|key)|id_rsa.*|.*\.local\.(?:json|md)|\.credentials\.json|auth\.json|\.DS_Store)$/i.test(
+	return /^(?:\.env(?:\..*)?|.*\.(?:pem|key)|id_rsa.*|.*\.local\.(?:json|md)|\.credentials\.json|auth\.json|scheduled_tasks\.lock|\.DS_Store)$/i.test(
 		name,
 	);
 }

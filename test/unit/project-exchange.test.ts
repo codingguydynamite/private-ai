@@ -2,17 +2,17 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it, vi } from "vitest";
-import { createProfileAndPush, linkProject } from "../../src/core/profile-ops";
+import { createProjectAndPush, linkProject } from "../../src/core/project-ops";
 import { StateStore } from "../../src/core/state";
 import { SyncEngine } from "../../src/core/sync-engine";
 import { PrivateRepo } from "../../src/git/private-repo";
 import { tempDir } from "../helpers/temp";
 
-it("exchanges instructions between two workspaces linked to the same standalone profile", async () => {
+it("exchanges instructions between two workspaces linked to the same standalone project", async () => {
 	const root = await tempDir();
 	const storage = join(root, "storage");
 	const remote = join(root, "private.git");
-	const profile = "project";
+	const projectId = "project";
 	const dest = "AGENTS.md";
 	const repo = new PrivateRepo(join(storage, "repo"), "main");
 	const state = new StateStore(storage);
@@ -35,13 +35,13 @@ it("exchanges instructions between two workspaces linked to the same standalone 
 		() => false,
 	);
 
-	await createProfileAndPush(storage, repo, remote, profile, "Project team");
+	await createProjectAndPush(storage, repo, remote, projectId, "Project team");
 	const authorLink = await linkProject(
 		storage,
 		state,
 		repo,
 		pathToFileURL(author).href,
-		profile,
+		projectId,
 		remote,
 	);
 	const colleagueLink = await linkProject(
@@ -49,7 +49,7 @@ it("exchanges instructions between two workspaces linked to the same standalone 
 		state,
 		repo,
 		pathToFileURL(colleague).href,
-		profile,
+		projectId,
 		remote,
 	);
 
@@ -78,7 +78,7 @@ it("exchanges instructions between two workspaces linked to the same standalone 
 		"Team instructions\nAdd tests for new behavior.\n",
 	);
 	expect(commit).toHaveBeenLastCalledWith(
-		[`profiles/${profile}/files/${dest}`],
+		[`projects/${projectId}/files/${dest}`],
 		expect.any(String),
 	);
 	expect(push).toHaveBeenCalledTimes(3);
@@ -86,7 +86,7 @@ it("exchanges instructions between two workspaces linked to the same standalone 
 	const oldFile = join(author, "OLD.md");
 	const oldContent = "Instructions kept in the workspace\n";
 	await writeFile(oldFile, oldContent);
-	const baseline = await state.readBaseline(authorLink.id);
+	const baseline = await state.readBaseline(authorLink.workspaceId);
 	baseline.files["OLD.md"] = {
 		hash: await state.putBlob(Buffer.from(oldContent)),
 		origin: "shared",
@@ -97,6 +97,6 @@ it("exchanges instructions between two workspaces linked to the same standalone 
 	});
 	expect(await readFile(oldFile, "utf8")).toBe(oldContent);
 	expect(
-		await repo.readFile(`profiles/${profile}/files/OLD.md`),
+		await repo.readFile(`projects/${projectId}/files/OLD.md`),
 	).toBeUndefined();
 });

@@ -2,7 +2,7 @@ import { copyFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it, vi } from "vitest";
-import { writeNewProfile } from "../../src/core/profiles";
+import { writeNewProject } from "../../src/core/projects";
 import { StateStore } from "../../src/core/state";
 import { SyncEngine } from "../../src/core/sync-engine";
 import { PrivateRepo } from "../../src/git/private-repo";
@@ -14,8 +14,8 @@ async function setup(existingLocalFile = false) {
 	const storage = join(dir, "storage");
 	const repo = new PrivateRepo(join(dir, "clone"), "main");
 	await Promise.all([mkdir(root), mkdir(storage), mkdir(repo.repoDir)]);
-	await writeNewProfile(repo.repoDir, "team", "Team instructions");
-	const files = join(repo.repoDir, "profiles", "team", "files");
+	await writeNewProject(repo.repoDir, "team", "Team instructions");
+	const files = join(repo.repoDir, "projects", "team", "files");
 	await mkdir(files, { recursive: true });
 	const remoteFile = join(files, "CLAUDE.md");
 	await writeFile(remoteFile, "Original\n");
@@ -25,9 +25,9 @@ async function setup(existingLocalFile = false) {
 	const state = new StateStore(storage);
 	const workspaceUri = pathToFileURL(root).href;
 	const project = {
-		id: state.projectIdFor(workspaceUri),
+		workspaceId: state.workspaceIdFor(workspaceUri),
 		workspaceUri,
-		profileId: "team",
+		projectId: "team",
 		linkedAt: new Date().toISOString(),
 	};
 	vi.spyOn(repo, "preflight").mockResolvedValue(undefined);
@@ -130,5 +130,20 @@ it("undoes the private commit if the workspace changes just before publishing", 
 		}),
 	).toMatchObject({ status: "cancelled" });
 	expect(undo).toHaveBeenCalledWith("tip", "published");
+	expect(push).not.toHaveBeenCalled();
+});
+
+it("pulls incoming changes without publishing saved local edits on a main repo pull", async () => {
+	const { root, remoteFile, engine, project, push } = await setup();
+	await writeFile(join(root, "AGENTS.md"), "local instructions");
+	await writeFile(remoteFile, "incoming");
+	expect(
+		await engine.checkAfterGitChange(project, {
+			mode: "pull",
+			onPlan: vi.fn(),
+			canApply: async () => true,
+		}),
+	).toMatchObject({ status: "pulled" });
+	expect(await readFile(join(root, "CLAUDE.md"), "utf8")).toBe("incoming");
 	expect(push).not.toHaveBeenCalled();
 });

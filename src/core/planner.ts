@@ -15,7 +15,7 @@ interface PlannerInput {
 	baseline: Baseline;
 	local: ReadonlyMap<string, Side>;
 	remote: ReadonlyMap<string, Side>;
-	linkedProfile: string;
+	linkedProject: string;
 	baseBinary?: ReadonlySet<string>;
 }
 
@@ -73,7 +73,7 @@ export function buildPlan(input: PlannerInput): SyncPlan {
 			base,
 			local,
 			remote,
-			origin: input.linkedProfile,
+			origin: input.linkedProject,
 			warnings: [],
 		};
 		switch (classification) {

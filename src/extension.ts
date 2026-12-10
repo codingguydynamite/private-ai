@@ -1,6 +1,6 @@
 import * as v from "vscode";
 import { validateDestPath } from "./core/paths";
-import { Blocked } from "./core/profile-ops";
+import { Blocked } from "./core/project-ops";
 import { redact } from "./git/git";
 import { command, handledCommands, showBlocked } from "./ui/commands";
 import { installConflictEditor } from "./ui/conflict-editor";
@@ -17,7 +17,7 @@ import { trackUninstallStorage } from "./uninstall/cleanup";
 const treeChangingCommands = new Set([
 	"connectRepository",
 	"disconnectRepository",
-	"createProfile",
+	"createProject",
 	"linkProject",
 	"unlinkProject",
 	"sync",

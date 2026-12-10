@@ -37,11 +37,11 @@ async function fixture() {
 		uri: { fsPath: root, toString: () => workspaceUri },
 	});
 	const state = new StateStore(storage);
-	const id = state.projectIdFor(workspaceUri);
-	await state.saveProject({
-		id,
+	const id = state.workspaceIdFor(workspaceUri);
+	await state.saveWorkspaceLink({
+		workspaceId: id,
 		workspaceUri,
-		profileId: "dev",
+		projectId: "dev",
 		linkedAt: "initial-link",
 	});
 	const settings = {
@@ -49,7 +49,6 @@ async function fixture() {
 		branch: "main",
 		patterns: ["AGENTS.md"],
 		excludes: [],
-		maxRetries: 3,
 		backupRetention: 10,
 		ignoreTarget: "none",
 	};
@@ -97,7 +96,7 @@ it("copies Claude Desktop JSON with the installed server and access for the sele
 	assert.isDefined(args[0]);
 	expect(await readFile(args[0], "utf8")).toBe("server");
 	expect(await loadAccess(storage, id)).toMatchObject({
-		access: { root, projectId: id },
+		access: { root, workspaceId: id },
 	});
 	expect(mocks.inform).toHaveBeenCalledWith(
 		expect.stringContaining("Edit Config"),
@@ -125,7 +124,7 @@ it.each([
 				quoted.join(" "),
 		);
 		expect(await loadAccess(storage, id)).toMatchObject({
-			access: { projectId: id },
+			access: { workspaceId: id },
 		});
 	},
 );

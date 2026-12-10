@@ -17,7 +17,7 @@ function blobIds(bytes: Uint8Array, sha256: boolean): Set<string> {
 	);
 }
 
-export async function isPreviousProfileVersion(
+export async function isPreviousProjectVersion(
 	repo: string,
 	repoPath: string,
 	local: Uint8Array,

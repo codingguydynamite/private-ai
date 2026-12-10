@@ -4,14 +4,14 @@
 export type DestPath = string;
 export type Sha256 = string;
 
-export interface Project {
-	id: string;
+export interface WorkspaceLink {
+	workspaceId: string;
 	workspaceUri: string;
-	profileId: string;
+	projectId: string;
 	linkedAt: string;
 }
 
-export interface ProfileFile {
+export interface ProjectFile {
 	dest: DestPath;
 	origin: string;
 	repoPath: string;
@@ -23,8 +23,8 @@ export interface BaselineEntry {
 }
 export interface Baseline {
 	version: 1;
+	workspaceId: string;
 	projectId: string;
-	profileId: string;
 	baseCommit: string | null;
 	files: Record<DestPath, BaselineEntry>;
 }

@@ -5,9 +5,6 @@ it.each([
 	[undefined, true],
 	[true, true],
 	[false, false],
-	["off", false],
-	["review", true],
-	["pull", true],
 ] as const)("reads the auto sync preference %s as %s", (value, enabled) => {
 	const settings = readSettings({
 		get: (name, fallback) =>

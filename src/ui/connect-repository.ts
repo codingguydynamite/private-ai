@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { withLock } from "../core/profile-ops";
+import { withLock } from "../core/project-ops";
 import { readConnection, saveConnection } from "../core/project-storage";
 import { GitError } from "../core/types";
 import { isBranchName, listRemoteBranches } from "../git/branches";
@@ -134,7 +134,7 @@ export async function connectRepository(s: Services): Promise<void> {
 				const differentRemote = remote !== previous?.remote;
 				if (
 					(differentBranch || differentRemote) &&
-					(await s.state.listProjects({ readOnly: true })).length
+					(await s.state.listWorkspaceLinks({ readOnly: true })).length
 				) {
 					await ui.showWarningMessage(
 						"Unlink this project before changing its repository or branch.",

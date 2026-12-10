@@ -1,6 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { z } from "zod";
 import { conflictDetails, syncPlanId } from "../agent/sync-plan";
 import {
 	applyInput,
@@ -8,25 +7,21 @@ import {
 	readInput,
 	reviewAgentPlan,
 } from "../agent/tools";
-import { atomicWrite } from "../core/fsx";
 import {
 	applyIgnore,
 	computeEntries,
 	listTracked,
 	workspacePrefix,
 } from "../core/ignore";
-import { resolveInside, validateDestPath } from "../core/paths";
-import { withLock } from "../core/profile-ops";
+import { validateDestPath } from "../core/paths";
+import { withLock } from "../core/project-ops";
+import { listProjectFiles } from "../core/projects";
 import { SyncEngine } from "../core/sync-engine";
 import type { SyncUi } from "../core/types";
 import { PrivateRepo } from "../git/private-repo";
 import { loadAccess } from "./access";
+import { listOutsideSync } from "./outside-sync";
 import type { ToolName } from "./protocol";
-
-export function requestPath(storage: string, id: string) {
-	if (!/^[a-f0-9]{12}$/.test(id)) throw new Error("Invalid project");
-	return resolveInside(storage, `mcp/${id}/request.json`);
-}
 
 export async function runTool(
 	storage: string,
@@ -36,10 +31,9 @@ export async function runTool(
 	options: {
 		connectionId?: string;
 		copilot?: boolean;
-		approve?: (lines: string[]) => Promise<boolean>;
 	} = {},
 ) {
-	const { copilot, approve } = options;
+	const { copilot } = options;
 	const { access, state, project } = await loadAccess(storage, id, copilot);
 	if (
 		options.connectionId !== undefined &&
@@ -49,6 +43,32 @@ export async function runTool(
 	const scope = JSON.stringify(access);
 	const { root, settings } = access;
 	const repo = new PrivateRepo(join(storage, "repo"), settings.branch);
+	if (name === "listOutsideSync") {
+		return withLock(storage, async () => {
+			const reason = await repo.preflight(settings.remote);
+			if (reason) return { status: "blocked", reason };
+			const baseline = await state.readBaseline(id, { readOnly: true });
+			const projectFiles = await listProjectFiles(
+				repo.repoDir,
+				project.projectId,
+			);
+			const result = await listOutsideSync(
+				root,
+				settings.patterns,
+				settings.excludes,
+				[
+					...Object.keys(baseline.files),
+					...projectFiles.map((file) => file.dest),
+				],
+			);
+			if (
+				JSON.stringify((await loadAccess(storage, id, copilot)).access) !==
+				scope
+			)
+				return { status: "access-changed" };
+			return result;
+		});
+	}
 	const engine = (ui: SyncUi) =>
 		new SyncEngine(
 			state,
@@ -68,7 +88,7 @@ export async function runTool(
 			return describePlan(
 				scope,
 				root,
-				project.profileId,
+				project.projectId,
 				settings.branch,
 				plan,
 				conflicts,
@@ -104,48 +124,8 @@ export async function runTool(
 				stop = review;
 				return;
 			}
-			const { changes, decisions } = review;
-			if (review.requiresApproval) {
-				const byPath = new Map(decisions.map((d) => [d.dest, d]));
-				const lines = changes.map((i) =>
-					[i.dest, i.action, byPath.get(i.dest)?.choice, ...i.warnings]
-						.filter(Boolean)
-						.join("  "),
-				);
-				if (!approve) {
-					const requestId = createHash("sha256")
-						.update(JSON.stringify(input))
-						.digest("hex");
-					await atomicWrite(
-						await requestPath(storage, id),
-						JSON.stringify({ input, requestId }),
-					);
-					stop = {
-						status: "approval-required",
-						requestId,
-						changes: lines,
-						command: "node",
-						args: [
-							process.argv[1],
-							storage,
-							id,
-							access.connectionId,
-							"approve",
-							requestId,
-							...(copilot ? ["copilot"] : []),
-						],
-						instruction:
-							"Show the user this command and its arguments for their interactive terminal.",
-					};
-					return;
-				}
-				if (!(await approve(lines))) {
-					stop = { status: "cancelled" };
-					return;
-				}
-			}
 			dests = plan.items.map((i) => i.dest);
-			return decisions;
+			return review.decisions;
 		},
 	}).sync(project, "sync", { reviewEveryRound: true });
 	if (stop) return stop;
@@ -174,7 +154,7 @@ export async function runTool(
 				root,
 				settings.ignoreTarget,
 				entries,
-				join(storage, "backups", project.id, randomUUID()),
+				join(storage, "backups", project.workspaceId, randomUUID()),
 			);
 		});
 		return result;
@@ -182,7 +162,3 @@ export async function runTool(
 		return { ...result, ignoreUpdateFailed: true };
 	}
 }
-export const pendingRequest = z.object({
-	requestId: z.string().regex(/^[0-9a-f]{64}$/),
-	input: applyInput,
-});

@@ -2,7 +2,11 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { contentHash } from "../../src/core/hash";
-import type { ConflictData, Project, SyncPlan } from "../../src/core/types";
+import type {
+	ConflictData,
+	SyncPlan,
+	WorkspaceLink,
+} from "../../src/core/types";
 import { ReviewUi } from "../../src/ui/review-ui";
 import type { Services } from "../../src/ui/services";
 import { tempDir } from "../helpers/temp";
@@ -77,10 +81,10 @@ it.each([
 		vi.resetAllMocks();
 		const storage = await tempDir();
 		const root = await tempDir();
-		const project: Project = {
-			id: "project",
+		const project: WorkspaceLink = {
+			workspaceId: "project",
 			workspaceUri: "file:///workspace",
-			profileId: "main",
+			projectId: "main",
 			linkedAt: "",
 		};
 		const services = { storage } as Services;
@@ -101,7 +105,7 @@ it.each([
 					dest,
 					local: contentHash(conflict.local),
 					remote: contentHash(conflict.remote),
-					origin: project.profileId,
+					origin: project.projectId,
 					needsDecision: true,
 					warnings: [],
 				},
@@ -151,7 +155,7 @@ it.each([
 			"Keep editing",
 		);
 		await expect(
-			readdir(join(storage, "pending", project.id)),
+			readdir(join(storage, "pending", project.workspaceId)),
 		).resolves.toEqual([]);
 		await expect(readFile(workspaceFile, "utf8")).resolves.toBe("mine\n");
 	},

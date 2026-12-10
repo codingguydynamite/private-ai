@@ -59,3 +59,7 @@ it("filters excluded and client-owned files and reports size and depth limits", 
 		expect.arrayContaining(["depth-limit", "too-large", "client-owned"]),
 	);
 });
+
+it("excludes the Claude scheduler runtime lock", () => {
+	expect(isExcludedName("scheduled_tasks.lock")).toBe(true);
+});

@@ -17,10 +17,13 @@ async function loadTree(
 	const branchMismatch =
 		connected && (await s.repo.checkedOutBranch()) !== branch;
 	const repository = { connected, remote, branch, branchMismatch };
-	const links = await s.state.listProjects({ readOnly: true });
+	const links = await s.state.listWorkspaceLinks({ readOnly: true });
 	const workspaceUri = folder.uri.toString();
 	const project = links.find((p) => p.workspaceUri === workspaceUri);
-	if (!project || s.state.projectIdFor(workspaceUri) !== project.id) {
+	if (
+		!project ||
+		s.state.workspaceIdFor(workspaceUri) !== project.workspaceId
+	) {
 		return buildPanelModel(repository);
 	}
 
@@ -31,9 +34,9 @@ async function loadTree(
 				: undefined;
 		const baseline =
 			view?.baseline ??
-			(await s.state.readBaseline(project.id, { readOnly: true }));
+			(await s.state.readBaseline(project.workspaceId, { readOnly: true }));
 		const lastSync = baseline.baseCommit
-			? (await s.state.baselineUpdatedAt(project.id))?.toLocaleString()
+			? (await s.state.baselineUpdatedAt(project.workspaceId))?.toLocaleString()
 			: undefined;
 		const clientOwned = new Set(
 			[...(view?.skipped ?? [])].filter((dest) => view?.tracked.has(dest)),
@@ -176,7 +179,7 @@ export function installTree(
 		return async () => {};
 	}
 	const status = vscode.window.createStatusBarItem(
-		"privateAiConfig.profile",
+		"privateAiConfig.project",
 		vscode.StatusBarAlignment.Left,
 	);
 	status.name = "Private AI";

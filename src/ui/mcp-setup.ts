@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import * as v from "vscode";
 import { atomicWrite, removeIfExists } from "../core/fsx";
-import { withLock } from "../core/profile-ops";
+import { withLock } from "../core/project-ops";
 import { readConnection } from "../core/project-storage";
 import {
 	accessPath,
@@ -54,17 +54,17 @@ export async function configureMcp(s: Services) {
 	if (!v.workspace.isTrusted) return;
 	const f = await targetFolder(s.uri.toString());
 	if (!f) return;
-	const project = (await s.state.listProjects({ readOnly: true })).find(
+	const project = (await s.state.listWorkspaceLinks({ readOnly: true })).find(
 		(p) => p.workspaceUri === f.uri.toString(),
 	);
 	if (!project) {
 		void v.window.showWarningMessage(
-			"Link this workspace to a private profile first.",
+			"Link this workspace to a private project first.",
 		);
 		return;
 	}
 	const connection = await readConnection(s.storage);
-	const path = await accessPath(s.storage, project.id);
+	const path = await accessPath(s.storage, project.workspaceId);
 	const copilot = "Connect GitHub Copilot";
 	const claude = "Connect Claude Code";
 	const claudeCommand = "Copy Claude Code MCP command";
@@ -84,9 +84,9 @@ export async function configureMcp(s: Services) {
 			"Disconnect external agents",
 		],
 		{
-			title: `Connect an external agent to ${project.profileId}`,
+			title: `Connect an external agent to ${project.projectId}`,
 			placeHolder:
-				"Connecting allows conflict text to reach the agent and its provider, and authorizes full syncs and pushes.",
+				"Connecting allows conflict text to reach the agent and its provider, and authorizes requested syncs, including conflict resolutions, deletions and pushes.",
 		},
 	);
 	if (!action) return;
@@ -104,7 +104,7 @@ export async function configureMcp(s: Services) {
 			{
 				modal: true,
 				detail:
-					"Copilot and its model provider may receive conflict text. Copilot can apply eligible full syncs and push changes to the private branch.",
+					"Copilot and its model provider may receive conflict text. Copilot can apply requested conflict resolutions and deletions and push changes to the private branch.",
 			},
 			"Connect",
 		)) !== "Connect"
@@ -147,13 +147,18 @@ export async function configureMcp(s: Services) {
 	const access = accessSchema.parse({
 		connectionId: connection.connectionId,
 		root: f.uri.fsPath,
-		projectId: project.id,
+		workspaceId: project.workspaceId,
 		linkedAt: project.linkedAt,
-		profile: project.profileId,
+		projectId: project.projectId,
 		settings: s.settings,
 	});
 	const server = await installMcpRuntime(s.ctx);
-	const args = [server, s.storage, project.id, connection.connectionId];
+	const args = [
+		server,
+		s.storage,
+		project.workspaceId,
+		connection.connectionId,
+	];
 	let clipboardText: string | undefined;
 	if (action === claude) {
 		try {
@@ -191,7 +196,7 @@ export async function configureMcp(s: Services) {
 			connection.connectionId
 		)
 			throw new Error("Connection changed");
-		const previous = await loadAccess(s.storage, project.id).catch(
+		const previous = await loadAccess(s.storage, project.workspaceId).catch(
 			() => undefined,
 		);
 		const keepCopilot =
@@ -200,7 +205,7 @@ export async function configureMcp(s: Services) {
 			previous.access.settings.branch === access.settings.branch;
 		if (action === copilot || keepCopilot) access.copilot = true;
 		await atomicWrite(
-			await settingsPath(s.storage, project.id),
+			await settingsPath(s.storage, project.workspaceId),
 			JSON.stringify(access.settings),
 		);
 		await atomicWrite(path, JSON.stringify(access));

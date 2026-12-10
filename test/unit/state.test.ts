@@ -5,15 +5,15 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { StateStore } from "../../src/core/state";
-import type { Baseline, Project } from "../../src/core/types";
+import type { Baseline, WorkspaceLink } from "../../src/core/types";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-function makeProject(id: string): Project {
+function makeProject(id: string): WorkspaceLink {
 	return {
-		id,
+		workspaceId: id,
 		workspaceUri: `file:///work/${id}`,
-		profileId: "default",
+		projectId: "default",
 		linkedAt: "2026-01-01T00:00:00.000Z",
 	};
 }
@@ -31,65 +31,69 @@ describe("StateStore", () => {
 		await fsp.rm(root, { recursive: true, force: true });
 	});
 
-	describe("projectIdFor", () => {
+	describe("workspaceIdFor", () => {
 		it("returns the first 12 hex chars of the sha256 of the URI", () => {
-			expect(store.projectIdFor("file:///work/a")).toBe(
+			expect(store.workspaceIdFor("file:///work/a")).toBe(
 				sha("file:///work/a").slice(0, 12),
 			);
-			expect(store.projectIdFor("file:///work/a")).toMatch(/^[0-9a-f]{12}$/);
+			expect(store.workspaceIdFor("file:///work/a")).toMatch(/^[0-9a-f]{12}$/);
 		});
 	});
 
 	describe("projects", () => {
 		it("round-trips a project through save and list", async () => {
-			await store.saveProject(makeProject("p1"));
-			await store.saveProject(makeProject("p2"));
-			const list = await store.listProjects();
+			await store.saveWorkspaceLink(makeProject("p1"));
+			await store.saveWorkspaceLink(makeProject("p2"));
+			const list = await store.listWorkspaceLinks();
 			expect(list).toHaveLength(2);
-			expect(list.find((p) => p.id === "p1")).toEqual(makeProject("p1"));
-			expect(list.find((p) => p.id === "p2")).toEqual(makeProject("p2"));
+			expect(list.find((p) => p.workspaceId === "p1")).toEqual(
+				makeProject("p1"),
+			);
+			expect(list.find((p) => p.workspaceId === "p2")).toEqual(
+				makeProject("p2"),
+			);
 		});
 
-		it("saveProject overwrites an existing entry with the same id", async () => {
-			await store.saveProject(makeProject("p1"));
-			const updated = { ...makeProject("p1"), profileId: "other" };
-			await store.saveProject(updated);
-			const list = await store.listProjects();
+		it("saveWorkspaceLink overwrites an existing entry with the same id", async () => {
+			await store.saveWorkspaceLink(makeProject("p1"));
+			const updated = { ...makeProject("p1"), projectId: "other" };
+			await store.saveWorkspaceLink(updated);
+			const list = await store.listWorkspaceLinks();
 			expect(list).toHaveLength(1);
-			expect(list[0].profileId).toBe("other");
+			expect(list[0].projectId).toBe("other");
 		});
 
-		it("removeProject deletes the entry and its baseline file", async () => {
-			const id = store.projectIdFor("file:///work/gone");
-			await store.saveProject(makeProject(id));
+		it("removeWorkspaceLink deletes the entry and its baseline file", async () => {
+			const id = store.workspaceIdFor("file:///work/gone");
+			await store.saveWorkspaceLink(makeProject(id));
 			await store.writeBaseline({
 				version: 1,
-				projectId: id,
-				profileId: "default",
+				workspaceId: id,
+				projectId: "default",
 				baseCommit: null,
 				files: {},
 			});
-			await store.removeProject(id);
-			expect(await store.listProjects()).toEqual([]);
+			await store.removeWorkspaceLink(id);
+			expect(await store.listWorkspaceLinks()).toEqual([]);
 			await expect(
 				fsp.access(path.join(root, "state", "baseline", `${id}.json`)),
 			).rejects.toThrow();
 		});
 
-		it("returns an empty list when projects.json is missing", async () => {
-			expect(await store.listProjects()).toEqual([]);
+		it("returns an empty list when workspace-links.json is missing", async () => {
+			expect(await store.listWorkspaceLinks()).toEqual([]);
 		});
 
-		it("treats corrupt projects.json as missing and renames it", async () => {
-			const p = path.join(root, "state", "projects.json");
+		it("treats corrupt workspace-links.json as missing and renames it", async () => {
+			const p = path.join(root, "state", "workspace-links.json");
 			await fsp.mkdir(path.dirname(p), { recursive: true });
 			await fsp.writeFile(p, "{ not json");
-			expect(await store.listProjects()).toEqual([]);
+			expect(await store.listWorkspaceLinks()).toEqual([]);
 			await expect(fsp.access(p)).rejects.toThrow();
 			const siblings = await fsp.readdir(path.dirname(p));
-			expect(siblings.some((f) => f.startsWith("projects.json.corrupt-"))).toBe(
-				true,
-			);
+			expect(
+				siblings.some((f) => f.startsWith("workspace-links.json.corrupt-")),
+			).toBe(true);
 		});
 	});
 
@@ -98,8 +102,8 @@ describe("StateStore", () => {
 			const id = "abc123abc123";
 			const baseline: Baseline = {
 				version: 1,
-				projectId: id,
-				profileId: "default",
+				workspaceId: id,
+				projectId: "default",
 				baseCommit: sha("commit"),
 				files: {
 					"AGENTS.md": { hash: sha("content"), origin: "default" },
@@ -110,13 +114,13 @@ describe("StateStore", () => {
 		});
 
 		it("returns an empty baseline for a missing file", async () => {
-			const id = store.projectIdFor("file:///work/none");
-			await store.saveProject(makeProject(id));
+			const id = store.workspaceIdFor("file:///work/none");
+			await store.saveWorkspaceLink(makeProject(id));
 			const baseline = await store.readBaseline(id);
 			expect(baseline).toEqual({
 				version: 1,
-				projectId: id,
-				profileId: "default",
+				workspaceId: id,
+				projectId: "default",
 				baseCommit: null,
 				files: {},
 			});
@@ -130,8 +134,8 @@ describe("StateStore", () => {
 				p,
 				JSON.stringify({
 					version: 1,
-					projectId: id,
-					profileId: "default",
+					workspaceId: id,
+					projectId: "default",
 					baseCommit: null,
 					files: { "../x": { hash: sha("x"), origin: "default" } },
 				}),
@@ -152,7 +156,7 @@ describe("StateStore", () => {
 			await fsp.writeFile(p, "garbage");
 			const baseline = await store.readBaseline(id);
 			expect(baseline.files).toEqual({});
-			expect(baseline.projectId).toBe(id);
+			expect(baseline.workspaceId).toBe(id);
 			await expect(fsp.access(p)).rejects.toThrow();
 		});
 
@@ -160,8 +164,8 @@ describe("StateStore", () => {
 			await expect(
 				store.writeBaseline({
 					version: 1,
-					projectId: "abc123abc123",
-					profileId: "default",
+					workspaceId: "abc123abc123",
+					projectId: "default",
 					baseCommit: null,
 					files: { "../x": { hash: sha("x"), origin: "default" } },
 				}),
@@ -169,16 +173,16 @@ describe("StateStore", () => {
 		});
 	});
 
-	it("only retrieves a detached baseline for the same project, profile, remote and branch", async () => {
-		const project = makeProject(store.projectIdFor("file:///work/project"));
+	it("only retrieves a detached baseline for the same workspace, project, remote and branch", async () => {
+		const project = makeProject(store.workspaceIdFor("file:///work/project"));
 		const source = { remote: "private.git", branch: "main" };
 		const baseline: Baseline = {
 			version: 1,
-			projectId: project.id,
-			profileId: project.profileId,
+			workspaceId: project.workspaceId,
+			projectId: project.projectId,
 			baseCommit: "a".repeat(40),
 			files: {
-				"AGENTS.md": { hash: sha("instructions"), origin: project.profileId },
+				"AGENTS.md": { hash: sha("instructions"), origin: project.projectId },
 			},
 		};
 
@@ -188,12 +192,12 @@ describe("StateStore", () => {
 		);
 		await expect(
 			store.readDetachedBaseline(
-				makeProject(store.projectIdFor("file:///work/other")),
+				makeProject(store.workspaceIdFor("file:///work/other")),
 				source,
 			),
 		).resolves.toBeUndefined();
 		await expect(
-			store.readDetachedBaseline({ ...project, profileId: "other" }, source),
+			store.readDetachedBaseline({ ...project, projectId: "other" }, source),
 		).resolves.toBeUndefined();
 		await expect(
 			store.readDetachedBaseline(project, { ...source, remote: "other.git" }),

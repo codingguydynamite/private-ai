@@ -8,9 +8,9 @@ import { StateStore } from "../core/state";
 export const accessSchema = z.object({
 	connectionId: z.string().uuid(),
 	root: z.string().refine(isAbsolute),
-	projectId: z.string().regex(/^[a-f0-9]{12}$/),
+	workspaceId: z.string().regex(/^[a-f0-9]{12}$/),
 	linkedAt: z.string(),
-	profile: z.string(),
+	projectId: z.string(),
 	copilot: z.literal(true).optional(),
 	settings: z.object({
 		remote: z.string().min(1),
@@ -18,7 +18,6 @@ export const accessSchema = z.object({
 		patterns: z.array(z.string()),
 		excludes: z.array(z.string()),
 		backupRetention: z.number().int().nonnegative(),
-		maxRetries: z.number().int().positive(),
 		ignoreTarget: z.enum(["none", "exclude", "gitignore"]),
 	}),
 });
@@ -56,15 +55,15 @@ export async function loadAccess(storage: string, id: string, copilot = false) {
 			throw new Error("Connection changed");
 		access.settings = settings;
 	}
-	const project = (await state.listProjects({ readOnly: true })).find(
-		(p) => p.id === id,
+	const project = (await state.listWorkspaceLinks({ readOnly: true })).find(
+		(p) => p.workspaceId === id,
 	);
 	if (
 		!project ||
-		state.projectIdFor(project.workspaceUri) !== id ||
-		access.projectId !== id ||
+		state.workspaceIdFor(project.workspaceUri) !== id ||
+		access.workspaceId !== id ||
 		project.linkedAt !== access.linkedAt ||
-		project.profileId !== access.profile
+		project.projectId !== access.projectId
 	)
 		throw new Error("Link changed");
 	return { access, project, state };

@@ -123,7 +123,7 @@ it("keeps old draft markers out of the editor actions and rejects them as unreso
 		"mine",
 		"||||||||||||||| Last synced version",
 		"previous",
-		"=============== Private profile",
+		"=============== Colleague's changes",
 		"theirs",
 		">>>>>>>>>>>>>>> End conflict",
 		"",

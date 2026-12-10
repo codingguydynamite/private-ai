@@ -49,8 +49,8 @@ function validateSparseTree(entries: TreeEntry[]): void {
 		const parts = entry.path.split("/");
 		const safeParts = parts.map((part, index) => {
 			if (!hasWindowsDeviceName(part)) return part;
-			if (index < 3 || parts[0] !== "profiles" || parts[2] !== "files") {
-				fail("reserved name outside profile files");
+			if (index < 3 || parts[0] !== "projects" || parts[2] !== "files") {
+				fail("reserved name outside project files");
 			}
 			return "device-placeholder";
 		});

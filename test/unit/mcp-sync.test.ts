@@ -14,35 +14,36 @@ import { tempDir } from "../helpers/temp";
 it("resolves a text conflict headlessly, revalidates the plan and backs up before publishing", async () => {
 	const storage = await tempDir();
 	const root = join(storage, "workspace");
-	const profile = join(storage, "repo", "profiles", "dev");
+	const projectDir = join(storage, "repo", "projects", "dev");
 	const dest = "AGENTS.md";
+	const second = "CLAUDE.md";
 	await Promise.all([
 		mkdir(root),
-		mkdir(join(profile, "files"), { recursive: true }),
+		mkdir(join(projectDir, "files"), { recursive: true }),
 	]);
 	const state = new StateStore(storage);
 	const workspaceUri = pathToFileURL(root).href;
-	const id = state.projectIdFor(workspaceUri);
+	const id = state.workspaceIdFor(workspaceUri);
 	const project = {
-		id,
+		workspaceId: id,
 		workspaceUri,
-		profileId: "dev",
+		projectId: "dev",
 		linkedAt: "initial-link",
 	};
-	await state.saveProject(project);
+	await state.saveWorkspaceLink(project);
 	await state.writeBaseline({
 		version: 1,
-		projectId: id,
-		profileId: "dev",
+		workspaceId: id,
+		projectId: "dev",
 		baseCommit: null,
 		files: {},
 	});
 	await writeFile(
-		join(profile, "profile.json"),
+		join(projectDir, "project.json"),
 		JSON.stringify({ version: 1, description: "test", extends: [] }),
 	);
 	const workspaceFile = join(root, dest);
-	const remoteFile = join(profile, "files", dest);
+	const remoteFile = join(projectDir, "files", dest);
 	await writeFile(workspaceFile, "mine\n");
 	await writeFile(remoteFile, "theirs\n");
 	const connectionId = await saveConnection(storage, storage, "main");
@@ -52,15 +53,14 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 		JSON.stringify({
 			connectionId,
 			root,
-			projectId: id,
+			workspaceId: id,
 			linkedAt: project.linkedAt,
-			profile: "dev",
+			projectId: "dev",
 			settings: {
 				remote: storage,
 				branch: "main",
-				patterns: [dest],
+				patterns: [dest, second],
 				excludes: [],
-				maxRetries: 3,
 				backupRetention: 10,
 				ignoreTarget: "none",
 			},
@@ -76,6 +76,8 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 		z
 			.object({ planId: z.string() })
 			.parse(await runTool(storage, id, "planSync", {})).planId;
+	await writeFile(join(root, second), "local instructions");
+	await writeFile(join(projectDir, "files", second), "shared instructions");
 	const first = await plan();
 	expect(ff).toHaveBeenCalledWith(true);
 	for (const decisions of [[], [{ dest, choice: "skip" }]]) {
@@ -83,7 +85,7 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 			await runTool(storage, id, "applySync", { planId: first, decisions }),
 		).toMatchObject({
 			status: "conflicts-pending",
-			conflicts: [dest],
+			conflicts: expect.arrayContaining([dest, second]),
 		});
 	}
 	expect(
@@ -93,15 +95,11 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 			dest,
 		}),
 	).toMatchObject({ status: "conflict", local: "mine\n", remote: "theirs\n" });
-	expect(
-		await runTool(storage, id, "applySync", {
-			planId: first,
-			decisions: [{ dest, choice: "theirs" }],
-		}),
-	).toMatchObject({ status: "approval-required" });
-	expect(push).not.toHaveBeenCalled();
 	await writeFile(workspaceFile, "mine updated\n");
-	const decisions = [{ dest, choice: "merged", resolutions: ["combined\n"] }];
+	const decisions = [
+		{ dest, choice: "merged", resolutions: ["combined\n"] },
+		{ dest: second, choice: "theirs" },
+	];
 	expect(
 		await runTool(storage, id, "applySync", { planId: first, decisions }),
 	).toMatchObject({ status: "stale-plan" });
@@ -115,6 +113,10 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 	expect(await readFile(remoteFile, "utf8")).toBe("combined\n");
 	expect(push).toHaveBeenCalledOnce();
 	const backups = join(storage, "backups", id);
+	expect(await readFile(join(root, second), "utf8")).toBe(
+		"shared instructions",
+	);
+	expect(await readdir(join(storage, "mcp", id))).not.toContain("request.json");
 	const [backup] = await readdir(backups);
 	expect(await readFile(join(backups, backup, dest), "utf8")).toBe(
 		"mine updated\n",

@@ -10,7 +10,7 @@ export async function projectStorage(
 	globalStorage: string,
 	workspaceUri: string,
 ) {
-	const id = new StateStore(globalStorage).projectIdFor(workspaceUri);
+	const id = new StateStore(globalStorage).workspaceIdFor(workspaceUri);
 	await mkdir(globalStorage, { recursive: true });
 	return resolveInside(globalStorage, `projects/${id}`);
 }

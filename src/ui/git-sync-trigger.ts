@@ -8,15 +8,15 @@ export interface GitHead {
 export function gitSyncTrigger(
 	before: GitHead | undefined,
 	after: GitHead,
-): "refresh" | "check" | undefined {
+): "refresh" | "pull" | "sync" | undefined {
 	if (!before) return;
 	if (before.branch !== after.branch) return "refresh";
 	if (before.commit !== after.commit)
-		return after.branch && after.commit ? "check" : "refresh";
+		return after.branch && after.commit ? "pull" : "refresh";
 	if (!after.branch || !after.commit || !after.upstream) return;
 	const { upstream } = after;
 	if (!before.upstream)
-		return upstream.commit === after.commit ? "check" : undefined;
+		return upstream.commit === after.commit ? "sync" : undefined;
 	if (
 		before.upstream.remote !== upstream.remote ||
 		before.upstream.name !== upstream.name
@@ -26,11 +26,11 @@ export function gitSyncTrigger(
 		upstream.commit === after.commit &&
 		before.upstream.commit !== upstream.commit
 	)
-		return "check";
+		return "sync";
 	if (
 		before.ahead !== undefined &&
 		after.ahead !== undefined &&
 		after.ahead < before.ahead
 	)
-		return "check";
+		return "sync";
 }

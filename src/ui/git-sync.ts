@@ -1,31 +1,16 @@
 import * as vscode from "vscode";
 import { clientFileIgnored } from "../git/client-file";
 import { clientGitReady } from "../git/client-state";
+import {
+	type GitApi,
+	type GitExtension,
+	type GitRepository,
+	gitBusy,
+	readHead,
+	watchTerminalGit,
+} from "./git-sync-events";
 import { type GitHead, gitSyncTrigger } from "./git-sync-trigger";
 import { services, workspaceFileIsDirty } from "./services";
-
-interface GitRepository {
-	rootUri: vscode.Uri;
-	state: {
-		HEAD?: Omit<GitHead, "branch"> & { name?: string };
-		rebaseCommit?: unknown;
-		mergeChanges: readonly unknown[];
-		onDidChange: vscode.Event<void>;
-	};
-}
-
-interface GitApi {
-	repositories: readonly GitRepository[];
-	getRepository(uri: vscode.Uri): GitRepository | null;
-	onDidOpenRepository: vscode.Event<GitRepository>;
-	onDidCloseRepository: vscode.Event<GitRepository>;
-}
-
-interface GitExtension {
-	enabled: boolean;
-	onDidChangeEnablement: vscode.Event<boolean>;
-	getAPI(version: 1): GitApi;
-}
 
 interface Watch {
 	head?: GitHead;
@@ -33,20 +18,6 @@ interface Watch {
 	running: boolean;
 	queued: boolean;
 	dispose: () => void;
-}
-
-function readHead(repo: GitRepository): GitHead {
-	const head = repo.state.HEAD;
-	return {
-		branch: head?.name,
-		commit: head?.commit,
-		ahead: head?.ahead,
-		upstream: head?.upstream && { ...head.upstream },
-	};
-}
-
-function gitBusy(repo: GitRepository): boolean {
-	return Boolean(repo.state.rebaseCommit) || repo.state.mergeChanges.length > 0;
 }
 
 export function installGitSync(
@@ -64,6 +35,7 @@ export function installGitSync(
 		head: GitHead,
 		activeApi: GitApi,
 		watch: Watch,
+		mode: "pull" | "sync",
 	): Promise<void> {
 		const { branch, commit } = head;
 		if (!branch || !commit) return;
@@ -76,9 +48,9 @@ export function installGitSync(
 		for (const folder of folders) {
 			const s = await services(context, folder.uri);
 			if (!s.settings.afterGitChange) continue;
-			const project = (await s.state.listProjects({ readOnly: true })).find(
-				(p) => p.workspaceUri === folder.uri.toString(),
-			);
+			const project = (
+				await s.state.listWorkspaceLinks({ readOnly: true })
+			).find((p) => p.workspaceUri === folder.uri.toString());
 			if (!project) continue;
 			const sameCheckout = () => {
 				const current = readHead(repo);
@@ -111,6 +83,7 @@ export function installGitSync(
 			const result = await s
 				.engine(folder.uri.fsPath, { review: async () => undefined })
 				.checkAfterGitChange(project, {
+					mode,
 					onPlan: (plan) => {
 						changedPaths = plan.items
 							.filter((item) => item.action !== "NONE")
@@ -169,7 +142,7 @@ export function installGitSync(
 				(result.reason === "offline" || result.reason === "auth")
 			) {
 				offerSync(
-					"Private AI could not check the private profile for " +
+					"Private AI could not check the private project for " +
 						folder.name +
 						".",
 				);
@@ -180,6 +153,7 @@ export function installGitSync(
 	function attach(repo: GitRepository, activeApi: GitApi): void {
 		const key = repo.rootUri.toString();
 		if (watches.has(key)) return;
+		let terminalMode: "pull" | "sync" | undefined;
 		const schedule = () => {
 			clearTimeout(watch.timer);
 			watch.timer = setTimeout(() => void run(), 350);
@@ -191,7 +165,14 @@ export function installGitSync(
 				return;
 			}
 			const head = readHead(repo);
-			const trigger = gitSyncTrigger(watch.head, head);
+			const detected = gitSyncTrigger(watch.head, head);
+			const trigger =
+				detected === "refresh"
+					? detected
+					: terminalMode === "sync" || detected === "sync"
+						? "sync"
+						: (terminalMode ?? detected);
+			terminalMode = undefined;
 			if (!trigger) {
 				watch.head = head;
 				return;
@@ -218,7 +199,7 @@ export function installGitSync(
 				} else {
 					await runCheck(async () => {
 						watch.head = head;
-						await check(repo, head, activeApi, watch);
+						await check(repo, head, activeApi, watch, trigger);
 					});
 				}
 			} catch {
@@ -238,9 +219,15 @@ export function installGitSync(
 			dispose: () => {
 				clearTimeout(watch.timer);
 				listener.dispose();
+				terminal?.dispose();
 			},
 		};
 		const listener = repo.state.onDidChange(schedule);
+		const terminal = watchTerminalGit((cwd, mode) => {
+			if (activeApi.getRepository(cwd)?.rootUri.toString() !== key) return;
+			if (terminalMode !== "sync") terminalMode = mode;
+			schedule();
+		});
 		watches.set(key, watch);
 	}
 

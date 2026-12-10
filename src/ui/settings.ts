@@ -3,10 +3,6 @@ interface Configuration {
 }
 export function readSettings(config: Configuration) {
 	const get = config.get.bind(config);
-	const afterGitChange = get<boolean | "off" | "review" | "pull">(
-		"sync.afterGitChange",
-		true,
-	);
 	return {
 		remote: "",
 		branch: "main",
@@ -29,8 +25,7 @@ export function readSettings(config: Configuration) {
 			"exclude",
 		),
 		backupRetention: get("backupRetention", 10),
-		maxRetries: get("sync.maxRetries", 3),
-		afterGitChange: afterGitChange !== false && afterGitChange !== "off",
+		afterGitChange: get("sync.afterGitChange", true),
 	};
 }
 export type Settings = ReturnType<typeof readSettings>;

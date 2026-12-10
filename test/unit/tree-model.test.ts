@@ -23,7 +23,7 @@ it("shows the disconnected repository and a connect action", () => {
 		view.nodes.map(({ label, description }) => [label, description]),
 	).toEqual([
 		["Connect Repository", "Disconnected"],
-		["Project", "No profile linked"],
+		["Project", "No project linked"],
 		["Files", "No managed files"],
 		["Actions", undefined],
 	]);
@@ -41,14 +41,18 @@ it("hides credentials in the repository label and offers to link an unlinked fol
 	expect(view.nodes[0].description).toBe(
 		"Connected · example.com/team/private.git",
 	);
-	expect(view.nodes[1].description).toBe("No profile linked");
+	expect(view.nodes[1].description).toBe("No project linked");
 	expect(view.nodes[1].command).toBe("privateAiConfig.linkProject");
+	expect(view.nodes[3].children).toContainEqual({
+		label: "Create Project",
+		command: "privateAiConfig.createProject",
+	});
 	expect(JSON.stringify(view)).not.toContain("user@");
 	expect(JSON.stringify(view)).not.toContain("token=hidden");
 	expect(view.statusText).toBeUndefined();
 });
 
-it("shows the linked profile, last sync, file states, and pending count", () => {
+it("shows the linked project, last sync, file states, and pending count", () => {
 	const plan = {
 		items: [
 			file("AGENTS.md", "NONE"),
@@ -63,9 +67,9 @@ it("shows the linked profile, last sync, file states, and pending count", () => 
 		connected: true,
 		remote: "C:/private/repo.git",
 		project: {
-			id: "project",
+			workspaceId: "project",
 			workspaceUri: "file:///workspace",
-			profileId: "example",
+			projectId: "example",
 			linkedAt: "",
 		},
 		lastSync: "21 Nov 2026",
