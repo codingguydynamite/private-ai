@@ -34,12 +34,18 @@ export async function runTool(
 	name: ToolName,
 	raw: unknown,
 	options: {
+		connectionId?: string;
 		copilot?: boolean;
 		approve?: (lines: string[]) => Promise<boolean>;
 	} = {},
 ) {
 	const { copilot, approve } = options;
 	const { access, state, project } = await loadAccess(storage, id, copilot);
+	if (
+		options.connectionId !== undefined &&
+		access.connectionId !== options.connectionId
+	)
+		throw new Error("Connection changed");
 	const scope = JSON.stringify(access);
 	const { root, settings } = access;
 	const repo = new PrivateRepo(join(storage, "repo"), settings.branch);
@@ -123,6 +129,7 @@ export async function runTool(
 							process.argv[1],
 							storage,
 							id,
+							access.connectionId,
 							"approve",
 							requestId,
 							...(copilot ? ["copilot"] : []),

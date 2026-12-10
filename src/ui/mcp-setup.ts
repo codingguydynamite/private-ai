@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import * as v from "vscode";
 import { atomicWrite, removeIfExists } from "../core/fsx";
 import { withLock } from "../core/profile-ops";
+import { readConnection } from "../core/project-storage";
 import {
 	accessPath,
 	accessSchema,
@@ -14,7 +15,7 @@ import {
 import { codexLaunchArgs, resolveCodex } from "./codex-launch";
 import { supportsCopilotMcp } from "./copilot-mcp";
 import { installMcpRuntime } from "./mcp-runtime";
-import { folder, type Services } from "./services";
+import { type Services, targetFolder } from "./services";
 import { quoteShellArgument } from "./shell-arguments";
 
 const claudeRegistrationArgs = [
@@ -51,7 +52,7 @@ async function claudeExecutable(): Promise<string> {
 
 export async function configureMcp(s: Services) {
 	if (!v.workspace.isTrusted) return;
-	const f = await folder();
+	const f = await targetFolder(s.uri.toString());
 	if (!f) return;
 	const project = (await s.state.listProjects({ readOnly: true })).find(
 		(p) => p.workspaceUri === f.uri.toString(),
@@ -62,6 +63,7 @@ export async function configureMcp(s: Services) {
 		);
 		return;
 	}
+	const connection = await readConnection(s.storage);
 	const path = await accessPath(s.storage, project.id);
 	const copilot = "Connect GitHub Copilot";
 	const claude = "Connect Claude Code";
@@ -134,7 +136,16 @@ export async function configureMcp(s: Services) {
 		);
 		return;
 	}
+	if (
+		!connection?.connectionId ||
+		connection.remote !== s.settings.remote ||
+		connection.branch !== s.settings.branch
+	) {
+		void v.window.showWarningMessage("Connect this project repository first.");
+		return;
+	}
 	const access = accessSchema.parse({
+		connectionId: connection.connectionId,
 		root: f.uri.fsPath,
 		projectId: project.id,
 		linkedAt: project.linkedAt,
@@ -142,7 +153,7 @@ export async function configureMcp(s: Services) {
 		settings: s.settings,
 	});
 	const server = await installMcpRuntime(s.ctx);
-	const args = [server, s.storage, project.id];
+	const args = [server, s.storage, project.id, connection.connectionId];
 	let clipboardText: string | undefined;
 	if (action === claude) {
 		try {
@@ -175,6 +186,11 @@ export async function configureMcp(s: Services) {
 					);
 	}
 	await withLock(s.storage, async () => {
+		if (
+			(await readConnection(s.storage))?.connectionId !==
+			connection.connectionId
+		)
+			throw new Error("Connection changed");
 		const previous = await loadAccess(s.storage, project.id).catch(
 			() => undefined,
 		);

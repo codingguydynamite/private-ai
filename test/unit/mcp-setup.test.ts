@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { assert, beforeEach, expect, it, vi } from "vitest";
+import { saveConnection } from "../../src/core/project-storage";
 import { StateStore } from "../../src/core/state";
 import { loadAccess } from "../../src/mcp/access";
 import { configureMcp } from "../../src/ui/mcp-setup";
@@ -20,7 +21,7 @@ vi.mock("vscode", () => ({
 	window: { showQuickPick: mocks.pick, showInformationMessage: mocks.inform },
 	env: { clipboard: { writeText: mocks.copy } },
 }));
-vi.mock("../../src/ui/services", () => ({ folder: mocks.folder }));
+vi.mock("../../src/ui/services", () => ({ targetFolder: mocks.folder }));
 
 beforeEach(() => vi.resetAllMocks());
 
@@ -52,10 +53,22 @@ async function fixture() {
 		backupRetention: 10,
 		ignoreTarget: "none",
 	};
+	const connectionId = await saveConnection(
+		storage,
+		settings.remote,
+		settings.branch,
+	);
+	if (!connectionId) throw new Error("Missing test connection");
 	const ctx = { extensionPath, globalStorageUri: { fsPath: storage } };
 	return {
-		services: { storage, ctx, state, settings } as unknown as Services,
-		args: [join(storage, "mcp", "server.js"), storage, id],
+		services: {
+			uri: { toString: () => workspaceUri },
+			storage,
+			ctx,
+			state,
+			settings,
+		} as unknown as Services,
+		args: [join(storage, "mcp", "server.js"), storage, id, connectionId],
 		root,
 		storage,
 		id,

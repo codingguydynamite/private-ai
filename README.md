@@ -14,11 +14,13 @@ I built it for a familiar problem. Your team improves a skill or an `AGENTS.md` 
 
 1. **Install Private AI.** In VS Code Extensions, search for `codingguydynamite.private-ai`. Open a trusted workspace and make sure Git is available where the workspace runs.
 2. **Create a private Git repository.** You can leave it empty when creating it. Set up Git authentication on the machine or remote host where your VS Code workspace runs. Creating the first branch, creating a profile, and publishing changes require write access.
-3. **Connect the repository.** Open **Private AI** in the Activity Bar and choose **Connect Repository**. Enter the Git URL and select a branch. If the repository is empty, choose a name such as `main`. Private AI will create and push the first commit. If your Git author name or email is missing, Private AI asks for the missing details.
+3. **Connect a repository for this project folder.** Open **Private AI** in the Activity Bar and choose **Connect Repository**. Each folder remembers its own repository, branch, and profile, including when you open several VS Code windows. You can connect folders to different repositories or use the same remote from separate checkouts. Enter the Git URL and select a branch. If the repository is empty, choose a name such as `main`. Private AI will create and push the first commit. If your Git author name or email is missing, Private AI asks for the missing details.
 4. **Create and link a profile.** A profile is the set of files your team shares for the project. Use **Create Profile** once, then select that profile in **Link Project**. If a teammate already created it, start with **Link Project**.
 5. **Review your paths and sync.** Use the sidebar gear icon or VS Code User Settings to review the paths Private AI discovers. Save your changes and select **Sync** to publish them to the shared profile.
 
 To install a downloaded `.vsix`, open the Command Palette and choose **Extensions: Install from VSIX...**.
+
+In a multi-root window, the sidebar follows the active editor’s project folder. Use the Command Palette to pick a different folder. Disconnecting a repository revokes agent access for that folder.
 
 Each workspace folder links to one profile. Share the profile name, repository URL, and branch with your teammates so they can link their own checkouts. When someone publishes a change with **Sync**, everyone else can fetch it with **Sync** or **Pull**. Anyone with read access to the private repository can read its profiles and Git history.
 
@@ -97,8 +99,6 @@ Search for `privateAiConfig` in VS Code User Settings. Each setting below uses t
 
 | Setting | What it controls |
 | --- | --- |
-| `repositoryUrl` | Private Git repository to sync with. |
-| `defaultBranch` | Branch for profiles and files. Defaults to `main`. |
 | `managedPatterns` | Exact file paths and folders to discover in the workspace. |
 | `excludePatterns` | Paths to skip, including paths already in a profile. |
 | `ignoreTarget` | Where to manage ignore rules. Choose `exclude` (default), `gitignore`, or `none`. |
@@ -108,7 +108,7 @@ Search for `privateAiConfig` in VS Code User Settings. Each setting below uses t
 
 ## Uninstall
 
-Uninstall **Private AI** in VS Code and restart VS Code to complete the removal. Cleanup removes the local private clone, project links, sync history, backups, and MCP runtime. It also removes `privateAiConfig.*` entries from the user settings files of VS Code profiles where Private AI was activated. Extension updates retain this data.
+Uninstall **Private AI** in VS Code and restart VS Code to complete the removal. Cleanup removes each project’s local private clone, project links, sync history, backups, and MCP runtime. It also removes `privateAiConfig.*` entries from the user settings files of VS Code profiles where Private AI was activated. Extension updates retain this data.
 
 Your workspace files, Git ignore rules, and private remote repository stay in place. External MCP registrations added in Claude Desktop, Claude Code, Codex, or another client can be removed in that client.
 

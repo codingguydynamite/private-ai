@@ -4,12 +4,11 @@ import { Blocked } from "./core/profile-ops";
 import { redact } from "./git/git";
 import { command, handledCommands, showBlocked } from "./ui/commands";
 import { installConflictEditor } from "./ui/conflict-editor";
-import { migrateRememberedConnection } from "./ui/connect-repository";
 import { installCopilotMcp } from "./ui/copilot-mcp";
 import { installGitSync } from "./ui/git-sync";
 import { maintainMcpAccess } from "./ui/mcp-runtime";
 import { bringBackIntoSync } from "./ui/outside-sync";
-import { services } from "./ui/services";
+import { type Services, services, targetFolder } from "./ui/services";
 import { syncCommand } from "./ui/sync-command";
 import { installTree } from "./ui/tree";
 import { installDocuments } from "./ui/virtual-docs";
@@ -47,11 +46,12 @@ export function activate(ctx: v.ExtensionContext) {
 	ctx.subscriptions.push(log);
 	const uninstallReady =
 		ctx.globalStorageUri && ctx.extensionMode === v.ExtensionMode.Production
-			? trackUninstallStorage(ctx.extensionPath, ctx.globalStorageUri.fsPath)
-					.then(() => migrateRememberedConnection(ctx))
-					.catch(() => {
-						log.appendLine("Could not prepare Private AI uninstall cleanup.");
-					})
+			? trackUninstallStorage(
+					ctx.extensionPath,
+					ctx.globalStorageUri.fsPath,
+				).catch(() => {
+					log.appendLine("Could not prepare Private AI uninstall cleanup.");
+				})
 			: undefined;
 	let running = false;
 	async function runExclusive<T>(
@@ -84,18 +84,21 @@ export function activate(ctx: v.ExtensionContext) {
 				`privateAiConfig.${name}`,
 				(...args: unknown[]) =>
 					runExclusive(async () => {
-						const s = services(ctx);
+						let s: Services | undefined;
 						log.appendLine(redact(name));
 						try {
 							const [uri, dest] = fileArguments(args);
 							if (name === "refresh") return await refreshTree();
+							const folder = await targetFolder(uri);
+							if (!folder) return;
+							s = await services(ctx, folder.uri);
 							if (name === "bringBackIntoSync")
-								return await bringBackIntoSync(s, uri, dest);
+								return await bringBackIntoSync(s, folder.uri.toString(), dest);
 							if (name === "reviewConflict") {
 								return await syncCommand(
 									"sync",
 									s,
-									uri,
+									folder.uri.toString(),
 									dest === undefined ? undefined : validateDestPath(dest),
 								);
 							}
@@ -104,7 +107,7 @@ export function activate(ctx: v.ExtensionContext) {
 							return await command(name, s);
 						} catch (error) {
 							try {
-								if (!(error instanceof Blocked)) throw error;
+								if (!s || !(error instanceof Blocked)) throw error;
 								if (
 									error.reason === "locked" &&
 									(name === "connectRepository" || name === "linkProject")
@@ -124,6 +127,7 @@ export function activate(ctx: v.ExtensionContext) {
 							}
 						} finally {
 							if (
+								name === "disconnectRepository" ||
 								name === "configureMcp" ||
 								name === "linkProject" ||
 								name === "unlinkProject"

@@ -74,7 +74,7 @@ it("shows the linked profile, last sync, file states, and pending count", () => 
 		skipped: new Set(["CLAUDE.md", ".codex/Oversized.md"]),
 	});
 
-	expect(view.nodes[0].description).toBe("Connected · Local repository");
+	expect(view.nodes[0].description).toBe("Connected · repo.git");
 	expect(view.nodes[1]).toMatchObject({
 		description: "example",
 		children: [{ label: "Last sync", description: "21 Nov 2026" }],

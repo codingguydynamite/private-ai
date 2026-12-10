@@ -8,25 +8,18 @@ function activeFolder(): vscode.WorkspaceFolder | undefined {
 	return uri && vscode.workspace.getWorkspaceFolder(uri);
 }
 
-async function loadTree(s: Services): Promise<TreeModel> {
+async function loadTree(
+	s: Services,
+	folder: vscode.WorkspaceFolder,
+): Promise<TreeModel> {
 	const { remote, branch } = s.settings;
 	const connected = await s.repo.isConnectedTo(remote);
 	const branchMismatch =
 		connected && (await s.repo.checkedOutBranch()) !== branch;
 	const repository = { connected, remote, branch, branchMismatch };
-	const folders = vscode.workspace.workspaceFolders ?? [];
-	if (!folders.length) return buildPanelModel(repository);
-
 	const links = await s.state.listProjects({ readOnly: true });
-	const byUri = new Map(
-		links.map((project) => [project.workspaceUri, project]),
-	);
-	const folder =
-		activeFolder() ??
-		folders.find(({ uri }) => byUri.has(uri.toString())) ??
-		folders[0];
 	const workspaceUri = folder.uri.toString();
-	const project = byUri.get(workspaceUri);
+	const project = links.find((p) => p.workspaceUri === workspaceUri);
 	if (!project || s.state.projectIdFor(workspaceUri) !== project.id) {
 		return buildPanelModel(repository);
 	}
@@ -103,7 +96,8 @@ class StatusTree
 				command: node.command,
 				arguments: node.arguments,
 			};
-		if (node.arguments) item.id = JSON.stringify(node.arguments);
+		if (node.arguments)
+			item.id = JSON.stringify([node.command, ...node.arguments, node.label]);
 		return item;
 	}
 
@@ -111,7 +105,36 @@ class StatusTree
 		const generation = ++this.generation;
 		let model: TreeModel;
 		try {
-			model = await loadTree(services(this.context));
+			const folder = activeFolder() ?? vscode.workspace.workspaceFolders?.[0];
+			if (!folder)
+				model = buildPanelModel({
+					connected: false,
+					remote: "",
+					branch: "main",
+				});
+			else {
+				model = await loadTree(
+					await services(this.context, folder.uri),
+					folder,
+				);
+				const scope = (nodes: TreeNode[]) => {
+					for (const node of nodes) {
+						if (node.command && !node.arguments)
+							node.arguments = [folder.uri.toString()];
+						if (node.children) scope(node.children);
+					}
+				};
+				scope(model.nodes);
+				if ((vscode.workspace.workspaceFolders?.length ?? 0) > 1)
+					model.nodes = [
+						{
+							label: folder.name,
+							icon: "folder",
+							expanded: true,
+							children: model.nodes,
+						},
+					];
+			}
 		} catch {
 			model = buildPanelModel({
 				connected: false,
@@ -170,13 +193,12 @@ export function installTree(
 			scheduleRefresh();
 	}
 	if (context.globalStorageUri) {
-		const baselines = vscode.Uri.joinPath(
-			context.globalStorageUri,
-			"state",
-			"baseline",
-		);
+		const baselines = vscode.Uri.joinPath(context.globalStorageUri, "projects");
 		const watcher = vscode.workspace.createFileSystemWatcher(
-			new vscode.RelativePattern(baselines, "*.json"),
+			new vscode.RelativePattern(
+				baselines,
+				"{*/connection.json,*/state/projects.json,*/state/baseline/*.json}",
+			),
 		);
 		context.subscriptions.push(
 			watcher,

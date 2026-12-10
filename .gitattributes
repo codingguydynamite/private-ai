@@ -1,0 +1,5 @@
+# Keep Biome inputs in LF on every checkout, including Windows.
+*.ts text eol=lf
+*.mts text eol=lf
+*.js text eol=lf
+*.json text eol=lf

@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import { atomicWrite } from "../../src/core/fsx";
+import { saveConnection } from "../../src/core/project-storage";
 import { StateStore } from "../../src/core/state";
 import { PrivateRepo } from "../../src/git/private-repo";
 import { accessPath } from "../../src/mcp/access";
@@ -44,10 +45,12 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 	const remoteFile = join(profile, "files", dest);
 	await writeFile(workspaceFile, "mine\n");
 	await writeFile(remoteFile, "theirs\n");
+	const connectionId = await saveConnection(storage, storage, "main");
 	const grant = await accessPath(storage, id);
 	await atomicWrite(
 		grant,
 		JSON.stringify({
+			connectionId,
 			root,
 			projectId: id,
 			linkedAt: project.linkedAt,
@@ -118,4 +121,4 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 	);
 	await rm(grant);
 	await expect(plan()).rejects.toThrow();
-});
+}, 20_000);

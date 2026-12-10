@@ -1,12 +1,5 @@
-// File lock for the global storage directory.
-// No `vscode` import (src/core rule).
-//
-// Layout: <rootDir>/lock/owner.json holding { pid, heartbeat }.
-// The lock directory is created with a non-recursive fs.mkdir so creation
-// is atomic; the owner file is then read before claiming. A lock is
-// considered stale when its pid is not alive or its heartbeat is older
-// than STALE_MS; a stale lock is removed and taken over.
-
+// Cross-process lock for one project checkout.
+import { randomUUID } from "node:crypto";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { z } from "zod";
@@ -24,6 +17,7 @@ export interface LockHandle {
 }
 
 const OwnerSchema = z.object({
+	token: z.string().uuid().optional(),
 	pid: z.number().int().nonnegative(),
 	heartbeat: z.number(),
 });
@@ -46,13 +40,6 @@ export function isPidAlive(pid: number): boolean {
 	}
 }
 
-async function renameCorrupt(ownerPath: string): Promise<void> {
-	await fsp
-		.rename(ownerPath, `${ownerPath}.corrupt-${Date.now()}`)
-		.catch(() => {});
-}
-
-/** Read and validate the owner file; a corrupt file is renamed and treated as missing. */
 async function readOwner(ownerPath: string): Promise<Owner | undefined> {
 	const raw = await readIfExists(ownerPath);
 	if (raw === undefined) return undefined;
@@ -60,12 +47,10 @@ async function readOwner(ownerPath: string): Promise<Owner | undefined> {
 	try {
 		parsed = JSON.parse(new TextDecoder().decode(raw));
 	} catch {
-		await renameCorrupt(ownerPath);
 		return undefined;
 	}
 	const result = OwnerSchema.safeParse(parsed);
 	if (!result.success) {
-		await renameCorrupt(ownerPath);
 		return undefined;
 	}
 	return result.data;
@@ -75,15 +60,21 @@ function isLive(owner: Owner, now: number): boolean {
 	return isPidAlive(owner.pid) && now - owner.heartbeat <= STALE_MS;
 }
 
-async function writeOwn(ownerPath: string): Promise<void> {
-	const json = `${JSON.stringify({ pid: process.pid, heartbeat: Date.now() }, null, 2)}\n`;
+async function writeOwn(ownerPath: string, token: string): Promise<void> {
+	const json = `${JSON.stringify({ token, pid: process.pid, heartbeat: Date.now() }, null, 2)}\n`;
 	await atomicWrite(ownerPath, json);
 }
 
-function makeHandle(ownerPath: string): LockHandle {
+function makeHandle(ownerPath: string, token: string): LockHandle {
+	let pending = Promise.resolve();
 	const timer = setInterval(() => {
 		// A failed refresh just lets the lock age out; never throw from a timer.
-		void writeOwn(ownerPath).catch(() => {});
+		pending = pending
+			.then(async () => {
+				if ((await readOwner(ownerPath))?.token === token)
+					await writeOwn(ownerPath, token);
+			})
+			.catch(() => {});
 	}, HEARTBEAT_MS);
 	timer.unref();
 
@@ -93,10 +84,11 @@ function makeHandle(ownerPath: string): LockHandle {
 			if (released) return;
 			released = true;
 			clearInterval(timer);
+			await pending;
 			// Only remove the lock when it is still ours, so a lock that was
 			// taken over from us while this process was unresponsive is kept.
 			const owner = await readOwner(ownerPath);
-			if (owner !== undefined && owner.pid === process.pid) {
+			if (owner?.token === token) {
 				await removeIfExists(ownerPath);
 			}
 		},
@@ -113,30 +105,46 @@ export async function acquireLock(
 	const lockDir = path.join(rootDir, "lock");
 	const ownerPath = path.join(lockDir, "owner.json");
 
-	// Exclusive directory creation is the atomic claim.
+	await fsp.mkdir(lockDir, { recursive: true });
+	const token = randomUUID();
+	const candidate = path.join(lockDir, token);
+	// Publish a complete owner record in one exclusive filesystem operation.
+	await writeOwn(candidate, token);
+	async function claim() {
+		try {
+			await fsp.link(candidate, ownerPath);
+			return makeHandle(ownerPath, token);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		}
+	}
 	try {
-		await fsp.mkdir(lockDir);
-	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-	}
-
-	for (let attempt = 0; attempt < 4; attempt++) {
+		const acquired = await claim();
+		if (acquired) return acquired;
 		const owner = await readOwner(ownerPath);
-		const now = Date.now();
-		if (owner !== undefined && isLive(owner, now)) {
-			return undefined;
+		if (owner && isLive(owner, Date.now())) return;
+		if (!owner && !(await readIfExists(ownerPath))) return claim();
+		// Only one contender may retire this specific stale owner.
+		const recovery = path.join(
+			lockDir,
+			`recover-${owner?.token ?? owner?.pid ?? "invalid"}`,
+		);
+		try {
+			await fsp.link(candidate, recovery);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "EEXIST") return;
+			throw error;
 		}
-		if (owner !== undefined) {
-			// Stale: remove and take.
+		try {
+			const current = await readOwner(ownerPath);
+			if (current && isLive(current, Date.now())) return;
+			if (JSON.stringify(current) !== JSON.stringify(owner)) return;
 			await removeIfExists(ownerPath);
+			return await claim();
+		} finally {
+			await removeIfExists(recovery);
 		}
-		await writeOwn(ownerPath);
-		// Verify we still own the file after the write; if another process
-		// won the race, loop and re-evaluate.
-		const check = await readOwner(ownerPath);
-		if (check !== undefined && check.pid === process.pid) {
-			return makeHandle(ownerPath);
-		}
+	} finally {
+		await removeIfExists(candidate);
 	}
-	return undefined;
 }

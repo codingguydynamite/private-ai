@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ExtensionContext } from "vscode";
 import { atomicWrite } from "../../src/core/fsx";
+import { projectStorage, saveConnection } from "../../src/core/project-storage";
 import { StateStore } from "../../src/core/state";
 import { loadAccess } from "../../src/mcp/access";
 import { runTool } from "../../src/mcp/run-tool";
@@ -51,7 +52,7 @@ vi.mock("vscode", () => ({
 		) {}
 	},
 }));
-vi.mock("../../src/ui/services", () => ({ folder: mocks.folder }));
+vi.mock("../../src/ui/services", () => ({ targetFolder: mocks.folder }));
 
 beforeEach(() => {
 	vi.resetAllMocks();
@@ -62,13 +63,15 @@ beforeEach(() => {
 
 async function fixture() {
 	const dir = await tempDir();
-	const storage = join(dir, "Private AI");
+	const globalStorage = join(dir, "Private AI");
 	const extensionPath = join(dir, "extension");
-	const server = join(storage, "mcp", "server.js");
+	const server = join(globalStorage, "mcp", "server.js");
 	await atomicWrite(join(extensionPath, "dist", "mcp.js"), "server");
-	const state = new StateStore(storage);
+
 	const root = join(dir, "project");
 	const workspaceUri = pathToFileURL(root).href;
+	const storage = await projectStorage(globalStorage, workspaceUri);
+	const state = new StateStore(storage);
 	const folder = {
 		name: "project",
 		uri: { fsPath: root, toString: () => workspaceUri },
@@ -92,21 +95,50 @@ async function fixture() {
 		backupRetention: 10,
 		ignoreTarget: "none",
 	};
+	const connectionId = await saveConnection(
+		storage,
+		settings.remote,
+		settings.branch,
+	);
 	const ctx = {
 		extensionPath,
-		globalStorageUri: { fsPath: storage },
+		globalStorageUri: { fsPath: globalStorage },
 		subscriptions: [],
 	} as unknown as ExtensionContext;
-	const services = { ctx, storage, state, settings } as unknown as Services;
+	const services = {
+		uri: folder.uri,
+		ctx,
+		storage,
+		state,
+		settings,
+	} as unknown as Services;
 	const changed = installCopilotMcp(ctx);
 	const provider: { provideMcpServerDefinitions(): Promise<unknown[]> } =
 		mocks.register.mock.calls[0][1];
-	return { services, storage, server, id, folder, project, changed, provider };
+	return {
+		connectionId,
+		services,
+		storage,
+		server,
+		id,
+		folder,
+		project,
+		changed,
+		provider,
+	};
 }
 
 it("advertises the selected project over stdio after Copilot consent and removes it when disconnected", async () => {
-	const { services, storage, server, id, folder, changed, provider } =
-		await fixture();
+	const {
+		connectionId,
+		services,
+		storage,
+		server,
+		id,
+		folder,
+		changed,
+		provider,
+	} = await fixture();
 	expect(mocks.register).toHaveBeenCalledWith(
 		"privateAiConfig.copilot",
 		expect.anything(),
@@ -131,7 +163,7 @@ it("advertises the selected project over stdio after Copilot consent and removes
 	expect(await provider.provideMcpServerDefinitions()).toEqual([
 		expect.objectContaining({
 			command: "node",
-			args: [server, storage, id, "copilot"],
+			args: [server, storage, id, connectionId, "copilot"],
 		}),
 	]);
 
@@ -171,4 +203,21 @@ it("binds Copilot consent to the current link and preserves it when copying sett
 	await expect(
 		runTool(storage, id, "planSync", {}, { copilot: true }),
 	).rejects.toThrow("Connect GitHub Copilot");
+});
+
+it("rejects an old agent registration after the folder reconnects", async () => {
+	const { services, storage, id, connectionId } = await fixture();
+	if (!connectionId) throw new Error("Missing test connection");
+	mocks.pick.mockResolvedValue("Copy settings for another MCP client");
+	await configureMcp(services);
+	await saveConnection(
+		storage,
+		services.settings.remote,
+		services.settings.branch,
+	);
+	await expect(loadAccess(storage, id)).rejects.toThrow("Connection changed");
+	await configureMcp(services);
+	await expect(
+		runTool(storage, id, "planSync", {}, { connectionId }),
+	).rejects.toThrow("Connection changed");
 });

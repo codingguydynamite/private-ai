@@ -32,6 +32,7 @@ vi.mock("vscode", () => ({
 vi.mock("../../src/ui/services", () => ({
 	services: mocks.services,
 	folder: mocks.folder,
+	targetFolder: mocks.folder,
 }));
 vi.mock("../../src/ui/virtual-docs", () => ({ installDocuments() {} }));
 vi.mock("../../src/ui/review-ui", () => ({

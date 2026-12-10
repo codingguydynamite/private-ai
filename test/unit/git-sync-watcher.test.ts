@@ -14,6 +14,10 @@ vi.mock("vscode", () => ({
 	workspace: {
 		workspaceFolders: [
 			{
+				name: "Unrelated",
+				uri: { toString: () => "file:///other", fsPath: "/other" },
+			},
+			{
 				name: "App",
 				uri: { toString: () => "file:///repo/app", fsPath: "/repo/app" },
 			},
@@ -55,7 +59,10 @@ it("coalesces repeated Git events, waits for a rebase, and refreshes on a branch
 	};
 	const api = {
 		repositories: [repo],
-		getRepository: () => ({ ...repo, rootUri: { ...repo.rootUri } }),
+		getRepository: (uri: { fsPath: string }) =>
+			uri.fsPath === "/other"
+				? null
+				: { ...repo, rootUri: { ...repo.rootUri } },
 		onDidOpenRepository: noopListener,
 		onDidCloseRepository: noopListener,
 	};
@@ -92,9 +99,15 @@ it("coalesces repeated Git events, waits for a rebase, and refreshes on a branch
 	notifyState();
 	await settle();
 	expect(check).toHaveBeenCalledOnce();
+	expect(
+		mocks.services.mock.calls.every(([, uri]) => uri.fsPath === "/repo/app"),
+	).toBe(true);
 	notifyState();
 	await settle();
 	expect(check).toHaveBeenCalledOnce();
+	expect(
+		mocks.services.mock.calls.every(([, uri]) => uri.fsPath === "/repo/app"),
+	).toBe(true);
 
 	Object.assign(repo.state.HEAD, {
 		ahead: 0,
