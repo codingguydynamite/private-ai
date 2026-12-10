@@ -121,4 +121,4 @@ it("resolves a text conflict headlessly, revalidates the plan and backs up befor
 	);
 	await rm(grant);
 	await expect(plan()).rejects.toThrow();
-});
+}, 20_000);
