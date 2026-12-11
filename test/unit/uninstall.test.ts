@@ -1,10 +1,11 @@
-import { mkdir, readFile, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import {
 	cleanUninstalledExtension,
 	trackUninstallStorage,
 } from "../../src/uninstall/cleanup";
+import { prepareInstallation } from "../../src/uninstall/installation";
 import { removePrivateAiSettings } from "../../src/uninstall/settings";
 import { tempDir } from "../helpers/temp";
 
@@ -47,6 +48,33 @@ async function setup() {
 	]);
 	return { root, previous, current, user, storage };
 }
+
+it("archives stale connections on same-version replacement but preserves upgrades and reloads", async () => {
+	const { previous, current, storage } = await setup();
+	const data = join(storage, "projects", "abcdef123456");
+	await mkdir(data, { recursive: true });
+	await writeFile(join(data, "connection.json"), "saved");
+	await prepareInstallation(previous, storage, "1.0.0");
+	await prepareInstallation(current, storage, "1.1.0");
+	await prepareInstallation(current, storage, "1.1.0");
+	expect(await readFile(join(data, "connection.json"), "utf8")).toBe("saved");
+	await rename(current, `${current}-old`);
+	await mkdir(current);
+	const archive = await prepareInstallation(current, storage, "1.1.0");
+	await expect(readFile(join(data, "connection.json"))).rejects.toMatchObject({
+		code: "ENOENT",
+	});
+	expect(
+		await readFile(
+			join(archive ?? "", "abcdef123456", "connection.json"),
+			"utf8",
+		),
+	).toBe("saved");
+	await mkdir(data, { recursive: true });
+	await writeFile(join(data, "connection.json"), "new");
+	await prepareInstallation(current, storage, "1.1.0");
+	expect(await readFile(join(data, "connection.json"), "utf8")).toBe("new");
+});
 
 it("cleans registered profiles on uninstall and preserves workspace files, Git ignores and sibling storage", async () => {
 	const { root, previous, current, user, storage } = await setup();

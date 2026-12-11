@@ -95,8 +95,8 @@ function action(label: string, command: Command): TreeNode {
 
 function actions(input: PanelInput): TreeNode[] {
 	const refresh = action("Refresh", "refresh");
-	if (!input.connected) return [refresh];
-
+	const unlink = action("Unlink Project", "unlinkProject");
+	if (!input.connected) return input.project ? [unlink, refresh] : [refresh];
 	const nodes = [action("Create Project", "createProject")];
 	if (input.project) {
 		nodes.push(
@@ -104,7 +104,7 @@ function actions(input: PanelInput): TreeNode[] {
 			action("Pull", "pull"),
 		);
 		if (!input.branchMismatch) nodes.push(action("Show Status", "showStatus"));
-		nodes.push(action("Unlink Project", "unlinkProject"));
+		nodes.push(unlink);
 	}
 	nodes.push(
 		action("Open Repository", "openRepository"),
@@ -132,9 +132,8 @@ function fileActions(input: TreeInput) {
 }
 
 function repositoryNode(input: PanelInput): TreeNode {
-	const name = input.connected
-		? repositoryLabel(input.remote)
-		: repositoryHost(input.remote);
+	const label = input.connected ? repositoryLabel : repositoryHost;
+	const name = label(input.remote);
 	const state = input.connected ? "Connected" : "Disconnected";
 	const repository: TreeNode = {
 		label: "Repository",

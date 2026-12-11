@@ -1,4 +1,5 @@
 import * as v from "vscode";
+import { version } from "../package.json";
 import { validateDestPath } from "./core/paths";
 import { Blocked } from "./core/project-ops";
 import { redact } from "./git/git";
@@ -13,6 +14,7 @@ import { syncCommand } from "./ui/sync-command";
 import { installTree } from "./ui/tree";
 import { installDocuments } from "./ui/virtual-docs";
 import { trackUninstallStorage } from "./uninstall/cleanup";
+import { prepareInstallation } from "./uninstall/installation";
 
 const treeChangingCommands = new Set([
 	"connectRepository",
@@ -41,18 +43,36 @@ function fileArguments(args: unknown[]): [string?, string?] {
 	];
 }
 
-export function activate(ctx: v.ExtensionContext) {
+export async function activate(ctx: v.ExtensionContext) {
 	const log = v.window.createOutputChannel("Private AI");
 	ctx.subscriptions.push(log);
-	const uninstallReady =
-		ctx.globalStorageUri && ctx.extensionMode === v.ExtensionMode.Production
-			? trackUninstallStorage(
-					ctx.extensionPath,
-					ctx.globalStorageUri.fsPath,
-				).catch(() => {
-					log.appendLine("Could not prepare Private AI uninstall cleanup.");
-				})
-			: undefined;
+	if (
+		ctx.globalStorageUri &&
+		ctx.extensionMode === v.ExtensionMode.Production
+	) {
+		const storage = ctx.globalStorageUri.fsPath;
+		await trackUninstallStorage(ctx.extensionPath, storage).catch(() => {
+			log.appendLine("Could not prepare Private AI uninstall cleanup.");
+		});
+		const archive = await prepareInstallation(
+			ctx.extensionPath,
+			storage,
+			version,
+		);
+		if (archive)
+			void v.window
+				.showInformationMessage(
+					"Private AI was reinstalled. Previous connections and local clones were archived.",
+					"Show Backup",
+				)
+				.then((choice) => {
+					if (choice === "Show Backup")
+						return v.commands.executeCommand(
+							"revealFileInOS",
+							v.Uri.file(archive),
+						);
+				});
+	}
 	let running = false;
 	async function runExclusive<T>(
 		work: () => Promise<T>,
@@ -60,7 +80,6 @@ export function activate(ctx: v.ExtensionContext) {
 		if (running) return;
 		running = true;
 		try {
-			if (uninstallReady) await uninstallReady;
 			return await work();
 		} finally {
 			running = false;

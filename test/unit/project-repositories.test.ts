@@ -1,10 +1,11 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExtensionContext, InputBoxOptions } from "vscode";
 import { atomicWrite } from "../../src/core/fsx";
 import { createProjectAndPush, linkProject } from "../../src/core/project-ops";
+import { saveConnection } from "../../src/core/project-storage";
 import { runGit } from "../../src/git/git";
 import { accessPath, loadAccess } from "../../src/mcp/access";
 import { runTool } from "../../src/mcp/run-tool";
@@ -51,6 +52,37 @@ async function git(args: string[], cwd: string): Promise<string> {
 	expect(result.code, result.stderr).toBe(0);
 	return result.stdout.trim();
 }
+
+it("disconnects locally after the remote disappears and archives unpublished work", async () => {
+	const root = await tempDir();
+	const ctx = {
+		globalStorageUri: { fsPath: join(root, "storage") },
+	} as ExtensionContext;
+	const uri = {
+		fsPath: root,
+		toString: () => pathToFileURL(root).href,
+	} as import("vscode").Uri;
+	const remote = pathToFileURL(join(root, "missing.git")).href;
+	const { storage, repo } = await projectServices(ctx, uri);
+	await saveConnection(storage, remote, "main");
+	await git(["init", "--initial-branch=main", repo.repoDir], root);
+	await git(["remote", "add", "origin", remote], repo.repoDir);
+	await writeFile(join(repo.repoDir, "local.md"), "unpublished");
+	const s = await projectServices(ctx, uri);
+	const preflight = vi.spyOn(s.repo, "preflight");
+	ui.warn.mockResolvedValueOnce(undefined).mockResolvedValueOnce("Disconnect");
+	await command("disconnectRepository", s);
+	expect(await repo.isCloned()).toBe(true);
+	await command("disconnectRepository", s);
+	expect(preflight).not.toHaveBeenCalled();
+	expect(await repo.isCloned()).toBe(false);
+	expect((await projectServices(ctx, uri)).settings.connectionId).toBeNull();
+	const backups = join(storage, "backups", "_clone");
+	const [backup] = await readdir(backups);
+	expect(await readFile(join(backups, backup, "local.md"), "utf8")).toBe(
+		"unpublished",
+	);
+});
 
 it("syncs identical projects independently through two folder connections", async () => {
 	const root = await tempDir();

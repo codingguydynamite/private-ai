@@ -4,6 +4,7 @@ import { join } from "node:path";
 import * as v from "vscode";
 import { removeIfExists } from "../core/fsx";
 import { applyIgnore } from "../core/ignore";
+import { resolveInside } from "../core/paths";
 import {
 	Blocked,
 	createProjectAndPush,
@@ -11,7 +12,7 @@ import {
 	unlinkProject,
 	withLock,
 } from "../core/project-ops";
-import { saveConnection } from "../core/project-storage";
+import { readConnection, saveConnection } from "../core/project-storage";
 import { listProjects } from "../core/projects";
 import type { BlockReason } from "../core/types";
 import { accessPath } from "../mcp/access";
@@ -124,19 +125,33 @@ export async function command(
 		case "disconnectRepository": {
 			if (
 				(await ui.showWarningMessage(
-					"Disconnect this folder and remove its private clone? Private AI keeps its project link and sync history.",
+					"Disconnect this folder and archive its private clone? Private AI keeps the project link and sync history.",
 					{ modal: true },
 					"Disconnect",
 				)) !== "Disconnect"
 			)
 				return;
 			return withLock(storage, async () => {
-				const reason = await repo.preflight(settings.remote);
-				if (reason) throw new Blocked(reason);
+				const current = await readConnection(storage);
+				if (
+					!current?.connectionId ||
+					current.connectionId !== settings.connectionId
+				)
+					return;
 				const id = state.workspaceIdFor(s.uri.toString());
+				const clone = await resolveInside(storage, "repo");
+				const backup = await resolveInside(
+					storage,
+					`backups/_clone/${randomUUID()}`,
+				);
+				await fs.mkdir(await resolveInside(storage, "backups/_clone"), {
+					recursive: true,
+				});
 				await removeIfExists(await accessPath(storage, id));
-				await saveConnection(storage, settings.remote, settings.branch, null);
-				await fs.rm(repo.repoDir, { recursive: true });
+				await fs.rename(clone, backup).catch((error: NodeJS.ErrnoException) => {
+					if (error.code !== "ENOENT") throw error;
+				});
+				await saveConnection(storage, current.remote, current.branch, null);
 			});
 		}
 		case "createProject": {

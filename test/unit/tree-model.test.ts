@@ -12,6 +12,23 @@ function file(dest: string, action: Action): PlanItem {
 	};
 }
 
+it("allows unlinking after disconnect so another repository can be chosen", () => {
+	const view = buildPanelModel({
+		branch: "main",
+		remote: "old",
+		connected: false,
+		project: {
+			workspaceId: "project",
+			workspaceUri: "file:///workspace",
+			projectId: "example",
+			linkedAt: "",
+		},
+	});
+	expect(view.nodes[3].children?.map((node) => node.command)).toContain(
+		"privateAiConfig.unlinkProject",
+	);
+});
+
 it("shows the disconnected repository and a connect action", () => {
 	const view = buildPanelModel({
 		branch: "main",

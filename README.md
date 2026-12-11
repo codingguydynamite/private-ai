@@ -20,6 +20,8 @@ To install a downloaded `.vsix`, open the Command Palette and choose **Extension
 
 In a multi-root window, the sidebar follows the active editor’s project folder. Use the Command Palette to pick a different folder. Disconnecting a repository revokes agent access for that folder.
 
+**Disconnect Repository** works offline, even if the remote was deleted. Private AI archives the local clone under the folder’s `backups/_clone` directory in extension storage and keeps the project link and sync history. To switch repositories or branches, choose **Unlink Project** first. This action is also available after disconnecting.
+
 Each workspace folder links to one project. Share the project name, repository URL, and branch with your teammates so they can link their own checkouts. When someone publishes a change with **Sync**, everyone else can fetch it with **Sync** or **Pull**. Anyone with read access to the private repository can read its projects and Git history.
 
 **Unlink Project** leaves your files in place and stops syncing that folder. When you link the same folder to the same project, repository, and branch again, Private AI uses the last synced versions to compare edits made while the folder was unlinked.
@@ -106,6 +108,8 @@ Search for `privateAiConfig` in VS Code User Settings. Each setting below uses t
 ## Uninstall
 
 Uninstall **Private AI** in VS Code and restart VS Code to complete the removal. Cleanup removes each workspace folder’s local private clone, project links, sync history, backups, and MCP runtime. It also removes `privateAiConfig.*` entries from the user settings files of VS Code profiles where Private AI was activated. Extension updates retain this data.
+
+For a full reset, close all VS Code windows and restart VS Code **before reinstalling**. Reinstalling immediately can cancel cleanup. If Private AI detects a replacement of the same version on activation, it starts disconnected and offers **Show Backup** for the previous project data. User settings are retained in this case.
 
 Your workspace files, Git ignore rules, and private remote repository stay in place. External MCP registrations added in Claude Desktop, Claude Code, Codex, or another client can be removed in that client.
 
