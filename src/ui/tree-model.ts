@@ -154,7 +154,7 @@ function repositoryNode(input: PanelInput): TreeNode {
 		repository.label = "Connect Repository";
 		repository.command = "privateAiConfig.connectRepository";
 		repository.tooltip =
-			"Choose a private Git repository and the branch that will store your configuration files.";
+			"Choose a private Git repository, branch, and project for this workspace folder.";
 	}
 	return repository;
 }

@@ -86,8 +86,9 @@ async function emptyRepository() {
 	const state = new StateStore(storage);
 	const services = { ctx, storage, state, settings, repo } as Services;
 	ui.input.mockImplementation(async (options: InputBoxOptions) => {
-		if (options.title === "Connect Repository (1/2)") return remote;
-		if (options.title === "Connect Repository (2/2)") return options.value;
+		if (options.title === "Connect Repository (1/3)") return remote;
+		if (options.title === "Connect Repository (2/3)") return options.value;
+		if (options.title === "Connect Repository (3/3)") return undefined;
 		if (options.prompt?.includes("email")) return "developer@example.invalid";
 		return "Private AI Developer";
 	});
@@ -102,6 +103,13 @@ it("connects an empty repository with a partial Git identity and publishes the p
 
 	await connectRepository(services);
 
+	expect(ui.input).toHaveBeenCalledWith(
+		expect.objectContaining({
+			title: "Connect Repository (3/3)",
+			prompt: expect.stringMatching(/no projects.*name/i),
+		}),
+	);
+	expect(await state.listWorkspaceLinks()).toEqual([]);
 	expect(ui.warn).not.toHaveBeenCalled();
 	expect(await repo.preflight(remote)).toBeUndefined();
 	expect(await git(["show", "-s", "--format=%an <%ae>", branch], bare)).toBe(

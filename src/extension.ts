@@ -146,6 +146,7 @@ export async function activate(ctx: v.ExtensionContext) {
 							}
 						} finally {
 							if (
+								name === "connectRepository" ||
 								name === "disconnectRepository" ||
 								name === "configureMcp" ||
 								name === "linkProject" ||

@@ -6,6 +6,7 @@ import { isBranchName, listRemoteBranches } from "../git/branches";
 import { validateRemoteUrl } from "../git/git";
 import { type GitIdentity, PrivateRepo } from "../git/private-repo";
 import { readGitIdentity } from "../git/private-repo-ops";
+import { connectProject } from "./connect-project";
 import type { Services } from "./services";
 
 const ui = vscode.window;
@@ -14,7 +15,7 @@ async function selectBranch(
 	remote: string,
 	configured: string,
 ): Promise<{ branch: string; existing: boolean } | undefined> {
-	const title = "Connect Repository (2/2)";
+	const title = "Connect Repository (2/3)";
 	let branches: string[];
 	try {
 		branches = await ui.withProgress(
@@ -90,8 +91,15 @@ async function completeIdentity(cwd: string): Promise<GitIdentity | undefined> {
 }
 
 export async function connectRepository(s: Services): Promise<void> {
+	const current = await readConnection(s.storage);
+	if (current?.connectionId && (await s.repo.isConnectedTo(current.remote))) {
+		void ui.showInformationMessage(
+			"This folder already has a connected repository.",
+		);
+		return;
+	}
 	const remote = await ui.showInputBox({
-		title: "Connect Repository (1/2)",
+		title: "Connect Repository (1/3)",
 		prompt: "Private Git repository URL or local path",
 		placeHolder: "https://host/team/ai-config.git",
 		value: s.settings.remote,
@@ -108,7 +116,7 @@ export async function connectRepository(s: Services): Promise<void> {
 	if (!selection) return;
 	const { branch } = selection;
 
-	await ui.withProgress(
+	const connected = await ui.withProgress(
 		{
 			location: vscode.ProgressLocation.Notification,
 			title: "Connecting private repository",
@@ -168,7 +176,8 @@ export async function connectRepository(s: Services): Promise<void> {
 					differentRemote
 				)
 					await saveConnection(s.storage, remote, branch);
-				void ui.showInformationMessage("Private repository connected.");
+				return repo;
 			}),
 	);
+	if (connected) await connectProject(s, connected, remote);
 }

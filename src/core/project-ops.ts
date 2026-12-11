@@ -65,27 +65,41 @@ export async function linkProject(
 	workspaceUri: string,
 	projectId: string,
 	remote: string,
+	replacing?: WorkspaceLink,
 ) {
 	return withLock(storage, async () => {
 		const reason = await repo.preflight(remote);
 		if (reason) throw new Blocked(reason);
 		await readProject(repo.repoDir, projectId);
 		const id = state.workspaceIdFor(workspaceUri);
-		if ((await state.listWorkspaceLinks()).some((p) => p.workspaceId === id))
+		const current = (await state.listWorkspaceLinks()).find(
+			(p) => p.workspaceId === id,
+		);
+		if (current && !replacing)
 			throw new Error("Unlink this folder before linking another project");
+		if (
+			replacing &&
+			(!current ||
+				current.workspaceUri !== workspaceUri ||
+				current.linkedAt !== replacing.linkedAt ||
+				current.projectId !== replacing.projectId)
+		)
+			throw new Blocked("not-linked");
+		if (current?.projectId === projectId) return current;
 		const project = {
 			workspaceId: id,
 			workspaceUri,
 			projectId,
 			linkedAt: new Date().toISOString(),
 		};
-		const previous = await state.readDetachedBaseline(project, {
-			remote,
-			branch: repo.branchName,
-		});
+		const source = { remote, branch: repo.branchName };
+		const previous = await state.readDetachedBaseline(project, source);
 		const canResume =
 			previous?.baseCommit &&
 			(await repo.hasCommitOnRemoteBranch(previous.baseCommit));
+		const original = current && (await state.readBaseline(id));
+		if (original?.baseCommit && original.projectId === current?.projectId)
+			await state.saveDetachedBaseline(original, source);
 		await state.writeBaseline(
 			canResume
 				? previous
@@ -97,7 +111,12 @@ export async function linkProject(
 						files: {},
 					},
 		);
-		await state.saveWorkspaceLink(project);
+		try {
+			await state.saveWorkspaceLink(project);
+		} catch (error) {
+			if (original) await state.writeBaseline(original);
+			throw error;
+		}
 		return project;
 	});
 }

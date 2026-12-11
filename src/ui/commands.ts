@@ -16,6 +16,7 @@ import { readConnection, saveConnection } from "../core/project-storage";
 import { listProjects } from "../core/projects";
 import type { BlockReason } from "../core/types";
 import { accessPath } from "../mcp/access";
+import { validateProjectName } from "./connect-project";
 import { connectRepository } from "./connect-repository";
 import { configureMcp } from "./mcp-setup";
 import type { Services } from "./services";
@@ -157,10 +158,7 @@ export async function command(
 		case "createProject": {
 			const id = await ui.showInputBox({
 				prompt: "New project ID",
-				validateInput: (x) =>
-					/^[a-z0-9][a-z0-9-]{0,62}$/.test(x)
-						? undefined
-						: "Use lowercase letters, digits or hyphens",
+				validateInput: validateProjectName,
 			});
 			if (!id) return;
 			const description = await ui.showInputBox({

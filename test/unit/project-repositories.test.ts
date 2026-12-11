@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExtensionContext, InputBoxOptions } from "vscode";
 import { atomicWrite } from "../../src/core/fsx";
-import { createProjectAndPush, linkProject } from "../../src/core/project-ops";
+import { createProjectAndPush } from "../../src/core/project-ops";
 import { saveConnection } from "../../src/core/project-storage";
 import { runGit } from "../../src/git/git";
 import { accessPath, loadAccess } from "../../src/mcp/access";
@@ -16,6 +16,7 @@ import { tempDir } from "../helpers/temp";
 
 const ui = vi.hoisted(() => ({
 	input: vi.fn(),
+	pick: vi.fn(),
 	warn: vi.fn(),
 	info: vi.fn(),
 	update: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("vscode", () => ({
 	ProgressLocation: { Notification: 15 },
 	window: {
 		showInputBox: ui.input,
+		showQuickPick: ui.pick,
 		showWarningMessage: ui.warn,
 		showInformationMessage: ui.info,
 		withProgress: (
@@ -108,26 +110,25 @@ it("syncs identical projects independently through two folder connections", asyn
 		const fresh = await projectServices(ctx, uri);
 		expect(fresh.settings.remote).toBe("");
 		ui.input.mockImplementation(async (o: InputBoxOptions) =>
-			o.title?.endsWith("(1/2)")
+			o.title?.endsWith("(1/3)")
 				? url
-				: o.title?.endsWith("(2/2)")
+				: o.title?.endsWith("(2/3)")
 					? "main"
-					: o.prompt?.includes("email")
-						? "dev@example.invalid"
-						: "Developer",
+					: o.title?.endsWith("(3/3)")
+						? "default"
+						: o.prompt?.includes("email")
+							? "dev@example.invalid"
+							: "Developer",
 		);
 		await connectRepository(fresh);
 		const s = await projectServices(ctx, uri);
 		expect(s.settings.remote).toBe(url);
-		await createProjectAndPush(s.storage, s.repo, url, "default", "");
-		const project = await linkProject(
-			s.storage,
-			s.state,
-			s.repo,
-			uri.toString(),
-			"default",
-			url,
-		);
+		const [project] = await s.state.listWorkspaceLinks();
+		expect(project).toMatchObject({
+			projectId: "default",
+			workspaceUri: uri.toString(),
+		});
+		expect(ui.pick).not.toHaveBeenCalled();
 		await writeFile(join(rootPath, "AGENTS.md"), `${name}\n`);
 		projects.push({ name, rootPath, target, s, project, uri });
 	}
@@ -198,4 +199,64 @@ it("syncs identical projects independently through two folder connections", asyn
 	expect(
 		await git(["show", "main:projects/default/files/AGENTS.md"], b.target),
 	).toBe("updated frontend");
+}, 40000);
+
+it("offers projects only on connection and preserves or switches the link on reconnect", async () => {
+	const root = await tempDir();
+	vi.stubEnv("GIT_CONFIG_GLOBAL", join(root, "gitconfig"));
+	vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+	const bare = join(root, "private.git");
+	await git(["init", "--bare", "--initial-branch=main", bare], root);
+	const url = pathToFileURL(bare).href;
+	const transport = `ext::git %s ${bare.replaceAll("\\", "/").replaceAll("%", "%%").replaceAll(" ", "% ")}`;
+	await git(["config", "--global", "protocol.ext.allow", "always"], root);
+	await git(["config", "--global", `url.${transport}.insteadOf`, url], root);
+	const ctx = {
+		globalStorageUri: { fsPath: join(root, "storage") },
+	} as ExtensionContext;
+	const uri = {
+		fsPath: root,
+		toString: () => pathToFileURL(root).href,
+	} as import("vscode").Uri;
+	const current = () => projectServices(ctx, uri);
+	ui.input.mockImplementation(async (o: InputBoxOptions) => {
+		if (o.title?.endsWith("(1/3)")) return url;
+		if (o.title?.endsWith("(2/3)")) return "team";
+		if (o.title?.endsWith("(3/3)")) return "alpha";
+		return o.prompt?.includes("email") ? "dev@example.invalid" : "Developer";
+	});
+	await connectRepository(await current());
+	const s = await current();
+	const [first] = await s.state.listWorkspaceLinks();
+	expect(first.projectId).toBe("alpha");
+	await createProjectAndPush(s.storage, s.repo, url, "beta", "");
+	ui.input.mockClear();
+	await connectRepository(s);
+	expect(ui.input).not.toHaveBeenCalled();
+	ui.warn.mockResolvedValue("Disconnect");
+	await command("disconnectRepository", s);
+	ui.pick
+		.mockResolvedValueOnce({ branch: "team" })
+		.mockImplementationOnce(async () => {
+			await writeFile(join(s.repo.repoDir, "local.md"), "unpublished");
+			return "beta";
+		});
+	await expect(connectRepository(await current())).rejects.toMatchObject({
+		reason: "clone-dirty",
+	});
+	expect(await s.state.listWorkspaceLinks()).toEqual([first]);
+	for (const id of ["alpha", "beta"]) {
+		await command("disconnectRepository", await current());
+		ui.pick.mockResolvedValueOnce({ branch: "team" }).mockResolvedValueOnce(id);
+		await connectRepository(await current());
+		expect(ui.pick).toHaveBeenLastCalledWith(
+			["alpha", "beta"],
+			expect.objectContaining({ title: "Connect Repository (3/3)" }),
+		);
+		const links = await s.state.listWorkspaceLinks();
+		expect(links).toEqual([
+			id === "alpha" ? first : expect.objectContaining({ projectId: id }),
+		]);
+	}
+	expect(await git(["rev-list", "--count", "team"], bare)).toBe("3");
 }, 40000);
