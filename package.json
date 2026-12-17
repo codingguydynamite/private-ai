@@ -2,7 +2,7 @@
 	"name": "private-ai",
 	"displayName": "Private AI",
 	"description": "Syncs coding-agent skills, instructions, and settings through a private Git repository.",
-	"version": "0.7.4",
+	"version": "0.7.5",
 	"publisher": "codingguydynamite",
 	"license": "MIT",
 	"repository": {
