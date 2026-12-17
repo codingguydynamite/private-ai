@@ -1,4 +1,4 @@
-# Private AI
+# <img src="https://raw.githubusercontent.com/codingguydynamite/private-ai/main/media/private-ai-icon.png" width="48" height="48" align="absmiddle" alt=""> Private AI
 
 **Share your AI coding setup with your team while keeping it out of the client’s Git repository.**
 
