@@ -2,7 +2,7 @@
 	"name": "private-ai",
 	"displayName": "Private AI",
 	"description": "Syncs coding-agent skills, instructions, and settings through a private Git repository.",
-	"version": "0.7.12",
+	"version": "0.7.13",
 	"publisher": "codingguydynamite",
 	"license": "MIT",
 	"repository": {
@@ -10,6 +10,34 @@
 		"url": "https://github.com/codingguydynamite/private-ai.git"
 	},
 	"icon": "media/private-ai-icon.png",
+	"galleryBanner": {
+		"color": "#101114",
+		"theme": "dark"
+	},
+	"keywords": [
+		"private ai",
+		"git",
+		"private repository",
+		"file sync",
+		"team collaboration",
+		"auto sync",
+		"conflict resolution",
+		"coding agents",
+		"agent skills",
+		"ai instructions",
+		"prompt sharing",
+		"custom instructions",
+		"agents.md",
+		"claude.md",
+		"gemini.md",
+		"copilot-instructions.md",
+		"github copilot",
+		"claude code",
+		"codex",
+		"cursor rules",
+		"mcp",
+		"mcp server"
+	],
 	"engines": {
 		"vscode": "^1.90.0"
 	},
